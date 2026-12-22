@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">akchadas</string>
+    <string name="title_activity_main">akchadas</string>
+    <string name="package_name">com.akchadas.budget</string>
+    <string name="custom_url_scheme">com.akchadas.budget</string>
+</resources>

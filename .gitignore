@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-android/
+dist-linux/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+*.apk
+*.tar.gz
+*.log
+.DS_Store
+tsconfig.tsbuildinfo

@@ -1,0 +1,409 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRightLeft,
+  Calendar,
+  FileText,
+  Landmark,
+  Plus,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
+import { Modal } from './Modal';
+import { IconBadge } from './IconBadge';
+import { SelectPicker } from './SelectPicker';
+import { AmountKeypad, evaluateAmountExpression } from './AmountKeypad';
+import { useBudget } from '../store/useBudgetStore';
+import { activeItems, suggestCategory } from '../engine/smartAnalytics';
+import { formatShortDate, getCategoryName, todayIso } from '../i18n';
+import type { Transaction, TransactionType } from '../types/budget';
+
+interface TransactionModalProps {
+  open: boolean;
+  onClose: () => void;
+  editing?: Transaction | null;
+  defaultType?: TransactionType;
+  onNeedAccount?: () => void;
+}
+
+export const TransactionModal: React.FC<TransactionModalProps> = ({
+  open,
+  onClose,
+  editing,
+  defaultType = 'expense',
+  onNeedAccount,
+}) => {
+  const { doc, t, lang, upsertTransaction, showToast } = useBudget();
+  const accounts = useMemo(() => activeItems(doc.accounts).filter((a) => !a.archived), [doc.accounts]);
+  const categories = useMemo(() => activeItems(doc.categories), [doc.categories]);
+
+  const [type, setType] = useState<TransactionType>(defaultType);
+  const [amountExpr, setAmountExpr] = useState('');
+  const [toAmountExpr, setToAmountExpr] = useState('');
+  const [activeField, setActiveField] = useState<'from' | 'to'>('from');
+  const [accountId, setAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const [description, setDescription] = useState('');
+  const [notes, setNotes] = useState('');
+  const [showNoteInput, setShowNoteInput] = useState(false);
+  const [showDateInput, setShowDateInput] = useState(false);
+  const [autoSuggestedId, setAutoSuggestedId] = useState<string | null>(null);
+
+  const filteredCategories = useMemo(
+    () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
+    [categories, type]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveField('from');
+    setShowDateInput(false);
+
+    if (editing && editing.id) {
+      setType(editing.type);
+      setAmountExpr(String(editing.amount));
+      setToAmountExpr(editing.toAmount !== undefined ? String(editing.toAmount) : '');
+      setAccountId(editing.accountId || '');
+      setToAccountId(editing.toAccountId || '');
+      setCategoryId(editing.categoryId || '');
+      setDate(editing.date);
+      setDescription(editing.description);
+      setNotes(editing.notes || '');
+      setShowNoteInput(Boolean(editing.description || editing.notes));
+      setAutoSuggestedId(null);
+    } else if (editing) {
+      setType(editing.type || defaultType);
+      setAmountExpr(editing.amount > 0 ? String(editing.amount) : '');
+      setToAmountExpr('');
+      setAccountId(editing.accountId || accounts[0]?.id || '');
+      setToAccountId(accounts[1]?.id || accounts[0]?.id || '');
+      const firstCat = categories.find((c) => c.type === 'expense');
+      setCategoryId(editing.categoryId || firstCat?.id || '');
+      setDate(editing.date || todayIso());
+      setDescription(editing.description || '');
+      setNotes(editing.notes || '');
+      setShowNoteInput(Boolean(editing.description));
+      setAutoSuggestedId(null);
+    } else {
+      setType(defaultType);
+      setAmountExpr('');
+      setToAmountExpr('');
+      setAccountId(accounts[0]?.id || '');
+      setToAccountId(accounts[1]?.id || accounts[0]?.id || '');
+      const firstCat = categories.find((c) => c.type === (defaultType === 'income' ? 'income' : 'expense'));
+      setCategoryId(firstCat?.id || '');
+      setDate(todayIso());
+      setDescription('');
+      setNotes('');
+      setShowNoteInput(false);
+      setAutoSuggestedId(null);
+    }
+  }, [open, editing, defaultType, accounts, categories]);
+
+  useEffect(() => {
+    if ((editing && editing.id) || type === 'transfer' || !description.trim()) return;
+    const match = suggestCategory(description, type, categories);
+    if (match && match.id !== categoryId) {
+      setCategoryId(match.id);
+      setAutoSuggestedId(match.id);
+    }
+  }, [description, type, categories, editing]);
+
+  const sourceAcc = accounts.find((a) => a.id === accountId);
+  const destAcc = accounts.find((a) => a.id === toAccountId);
+  const crossCurrency = Boolean(type === 'transfer' && sourceAcc && destAcc && sourceAcc.currency !== destAcc.currency);
+  const effectiveCurrency = sourceAcc?.currency || editing?.currency || doc.preferences.baseCurrency;
+  const keypadCurrency = crossCurrency && activeField === 'to' && destAcc ? destAcc.currency : effectiveCurrency;
+
+  const accountOptions = useMemo(() => {
+    return [
+      { value: '', title: t.tx.noAccountOption, icon: 'wallet', color: '#64748b' },
+      ...accounts.map((a) => ({
+        value: a.id,
+        title: a.name,
+        subtitle: t.accounts.types[a.type],
+        badge: a.currency,
+        icon: a.icon,
+        color: a.color,
+      })),
+    ];
+  }, [accounts, t]);
+
+  const handleSave = () => {
+    const num = evaluateAmountExpression(amountExpr);
+    if (!num || num <= 0) return;
+    const destNum = crossCurrency ? evaluateAmountExpression(toAmountExpr) || num : num;
+
+    upsertTransaction({
+      id: editing?.id || undefined,
+      type,
+      amount: num,
+      currency: effectiveCurrency,
+      accountId: accountId || '',
+      toAccountId: type === 'transfer' ? toAccountId || undefined : undefined,
+      toAmount: type === 'transfer' ? destNum : undefined,
+      categoryId: type === 'transfer' ? undefined : categoryId || filteredCategories[0]?.id,
+      date,
+      description:
+        description.trim() ||
+        (type === 'transfer'
+          ? `${sourceAcc?.name || t.tx.transfer} → ${destAcc?.name || ''}`
+          : getCategoryName(categories.find((c) => c.id === categoryId), lang)),
+      notes: notes.trim() || undefined,
+      tags: editing?.tags || [],
+      receiptId: editing?.receiptId,
+      bankName: editing?.bankName,
+    });
+    showToast(editing?.id ? t.common.save : t.tx.newTransaction, 'success');
+    onClose();
+  };
+
+  const todayStr = todayIso();
+  const yDate = new Date();
+  yDate.setDate(yDate.getDate() - 1);
+  const yesterdayStr = `${yDate.getFullYear()}-${String(yDate.getMonth() + 1).padStart(2, '0')}-${String(
+    yDate.getDate()
+  ).padStart(2, '0')}`;
+  const dateLabel =
+    date === todayStr ? t.common.today : date === yesterdayStr ? t.common.yesterday : formatShortDate(date, lang);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editing?.id ? t.tx.editTransaction : t.tx.newTransaction}
+      compactHeader
+    >
+      <div className="space-y-3.5">
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-[#181E28] border border-slate-200/80 dark:border-white/[0.06]">
+          {(
+            [
+              { id: 'expense', label: t.tx.expense, icon: TrendingDown, active: 'bg-rose-500 text-white shadow-sm' },
+              { id: 'income', label: t.tx.income, icon: TrendingUp, active: 'bg-emerald-500 text-white shadow-sm' },
+              { id: 'transfer', label: t.tx.transfer, icon: ArrowRightLeft, active: 'bg-sky-500 text-white shadow-sm' },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const isActive = type === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setType(item.id);
+                  setActiveField('from');
+                  if (item.id !== 'transfer') {
+                    const first = categories.find((c) => c.type === item.id);
+                    if (first) setCategoryId(first.id);
+                  }
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  isActive
+                    ? item.active
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Account & Meta Controls */}
+        <div className={`grid gap-2 ${type === 'transfer' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <SelectPicker
+            value={accountId}
+            options={accountOptions}
+            onChange={setAccountId}
+            placeholder={type === 'transfer' ? t.tx.fromAccount : t.common.account}
+            label={type === 'transfer' ? t.tx.fromAccount : undefined}
+            compact
+          />
+          {type === 'transfer' && (
+            <SelectPicker
+              value={toAccountId}
+              options={accountOptions}
+              onChange={setToAccountId}
+              placeholder={t.tx.toAccount}
+              label={t.tx.toAccount}
+              compact
+            />
+          )}
+        </div>
+
+        {/* Compact Meta Pills: Date + Note Toggle + Quick Add Account */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDateInput(!showDateInput)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+            {dateLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNoteInput(!showNoteInput)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+              showNoteInput || description
+                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-100 dark:bg-[#181E28] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            {description.trim() ? description.trim().slice(0, 18) : t.common.description}
+          </button>
+
+          {accounts.length === 0 && onNeedAccount && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onNeedAccount();
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-500/12 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-xs font-semibold cursor-pointer"
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3" />
+              {t.tx.createFirstAccount}
+            </button>
+          )}
+        </div>
+
+        {/* Optional Date Picker (no forced system keyboard) */}
+        {showDateInput && (
+          <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-[#151A24] border border-slate-200 dark:border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => {
+                setDate(todayStr);
+                setShowDateInput(false);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E2636] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {t.common.today}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDate(yesterdayStr);
+                setShowDateInput(false);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E2636] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              {t.common.yesterday}
+            </button>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#1E2636] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-900 dark:text-white"
+            />
+          </div>
+        )}
+
+        {/* Optional Note Input (system keyboard only appears when user taps here) */}
+        {showNoteInput && (
+          <div className="space-y-2">
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t.tx.descriptionPlaceholder}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={t.tx.notesPlaceholder}
+              className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        )}
+
+        {/* Cross-currency toggle */}
+        {crossCurrency && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveField('from')}
+              className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer num-tabular ${
+                activeField === 'from'
+                  ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {t.tx.fromAccount}: {evaluateAmountExpression(amountExpr)} {effectiveCurrency}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveField('to')}
+              className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer num-tabular ${
+                activeField === 'to'
+                  ? 'border-sky-500 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {t.tx.receivedAmount}: {evaluateAmountExpression(toAmountExpr)} {destAcc?.currency}
+            </button>
+          </div>
+        )}
+
+        {/* Horizontal Category Chips Strip */}
+        {type !== 'transfer' && (
+          <div>
+            {autoSuggestedId && autoSuggestedId === categoryId && (
+              <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <Sparkles className="w-3 h-3" /> {t.tx.autoSuggested}
+              </div>
+            )}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {filteredCategories.map((cat) => {
+                const selected = categoryId === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryId(cat.id);
+                      setAutoSuggestedId(null);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold shrink-0 transition-all cursor-pointer ${
+                      selected
+                        ? 'border-emerald-500 bg-emerald-500/14 dark:bg-emerald-500/18 text-emerald-800 dark:text-emerald-200'
+                        : 'border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#181E28] text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20'
+                    }`}
+                  >
+                    <IconBadge name={cat.icon} className="w-3.5 h-3.5 shrink-0" style={{ color: cat.color }} />
+                    <span>{getCategoryName(cat, lang)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Built-in Calculator Keypad (No Android system keyboard needed!) */}
+        <AmountKeypad
+          expression={activeField === 'to' && crossCurrency ? toAmountExpr : amountExpr}
+          onChange={(val) => {
+            if (activeField === 'to' && crossCurrency) setToAmountExpr(val);
+            else setAmountExpr(val);
+          }}
+          currency={keypadCurrency}
+          lang={lang}
+          submitLabel={editing?.id ? t.common.save : t.common.add}
+          onSubmit={handleSave}
+          tone={type}
+          label={crossCurrency && activeField === 'to' ? t.tx.receivedAmount : undefined}
+        />
+      </div>
+    </Modal>
+  );
+};

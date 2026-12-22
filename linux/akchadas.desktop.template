@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=akchadas
+Name[ru]=akchadas
+GenericName=Personal Budget Manager
+GenericName[ru]=Личный бюджет
+Comment=Personal budget manager for Linux and Android with receipt import, Git and Wi-Fi sync
+Comment[ru]=Учёт личных финансов (сом, KGS), разбор чеков, синхронизация Git и Wi-Fi
+Exec=__EXEC_PATH__
+Icon=akchadas
+Terminal=false
+Categories=Office;Finance;Utility;
+Keywords=akchadas;Budget;Finance;Som;KGS;Money;Бюджет;Финансы;Сом;Акча;Деньги;
+StartupWMClass=akchadas
+StartupNotify=true
