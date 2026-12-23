@@ -1,5 +1,6 @@
 export type Language = 'ru' | 'en';
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'obsidian' | 'midnight' | 'amoled' | 'paper' | 'sand';
+export type AccentColor = 'emerald' | 'blue' | 'violet' | 'amber' | 'rose' | 'cyan' | 'mono';
 
 export type AccountType = 'cash' | 'debit' | 'credit' | 'savings' | 'investment';
 export type TransactionType = 'expense' | 'income' | 'transfer';
@@ -99,8 +100,10 @@ export interface DebtItem extends SyncEntity {
 export interface BudgetPreferences {
   language: Language;
   theme: ThemeMode;
+  accentColor?: AccentColor;
   baseCurrency: string;
   exchangeRates: Record<string, number>;
+  ratesUpdatedAt?: number;
   monthlyIncomeTarget: number;
   ruleTargets: {
     need: number;
@@ -185,4 +188,5 @@ export interface SharedReceiptPayload {
 }
 
 export type ActiveTab = 'dashboard' | 'transactions' | 'budget' | 'accounts' | 'settings';
-export type SettingsSubView = 'hub' | 'general' | 'sync' | 'smart' | 'goals';
+export type AccountsSubTab = 'accounts' | 'debts' | 'goals';
+export type SettingsSubView = 'hub' | 'sync' | 'smart';

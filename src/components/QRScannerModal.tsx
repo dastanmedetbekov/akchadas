@@ -178,11 +178,11 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({ open, onClose, o
           <>
             {/* Camera view */}
             {cameraActive ? (
-              <div className="relative rounded-2xl overflow-hidden bg-black aspect-video border border-emerald-500/40">
+              <div className="relative rounded-2xl overflow-hidden bg-black aspect-video border border-brand-500/40">
                 <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
                 <canvas ref={canvasRef} className="hidden" />
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="w-48 h-48 border-2 border-emerald-400 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                  <div className="w-48 h-48 border-2 border-brand-400 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
                 </div>
                 <div className="absolute bottom-3 inset-x-0 text-center">
                   <span className="px-3 py-1 rounded-full bg-slate-950/75 text-white text-xs">
@@ -195,7 +195,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({ open, onClose, o
                 <button
                   type="button"
                   onClick={startCamera}
-                  className="flex flex-col items-center justify-center gap-2 p-6 rounded-2xl border-2 border-dashed border-emerald-500/40 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 transition-colors"
+                  className="flex flex-col items-center justify-center gap-2 p-6 rounded-2xl border-2 border-dashed border-brand-500/40 bg-brand-500/5 hover:bg-brand-500/10 text-brand-500 transition-colors cursor-pointer"
                 >
                   <Camera className="w-8 h-8" />
                   <span className="text-sm font-semibold">{t.sync.qrScanCamera}</span>
@@ -268,7 +268,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({ open, onClose, o
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold"
+                className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer"
               >
                 <KeyRound className="w-4 h-4 inline mr-1.5" />
                 {t.common.confirm}
@@ -343,7 +343,7 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({ open, onClose, o
                   onImported(decoded);
                   onClose();
                 }}
-                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold shadow-lg shadow-emerald-500/25"
+                className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold shadow-lg cursor-pointer"
               >
                 {t.sync.qrApplyBtn}
               </button>

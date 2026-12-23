@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Brain,
+  Check,
   ChevronRight,
   Globe,
-  Moon,
+  Palette,
   Plus,
   QrCode,
-  Sun,
+  RefreshCw,
   Target,
   Trash2,
 } from 'lucide-react';
@@ -19,14 +20,39 @@ import { CURRENCIES, getCategoryName } from '../i18n';
 import { Modal } from '../components/Modal';
 import { SyncPage } from './SyncPage';
 import { SmartPage } from './SmartPage';
-import { GoalsRecurringPage } from './GoalsRecurringPage';
-import type { BudgetBucket, SettingsSubView } from '../types/budget';
+import type { AccentColor, AccountsSubTab, BudgetBucket, SettingsSubView, ThemeMode } from '../types/budget';
 
-export const SettingsPage: React.FC = () => {
+interface SettingsPageProps {
+  onOpenGoalsDebts?: (sub: AccountsSubTab) => void;
+}
+
+const THEME_PRESETS: { id: ThemeMode; bg: string; surface: string; border: string; text: string }[] = [
+  { id: 'obsidian', bg: '#090B0F', surface: '#11151C', border: '#27303F', text: '#F4F6FA' },
+  { id: 'midnight', bg: '#0A1020', surface: '#121B30', border: '#2B3B5E', text: '#F1F5F9' },
+  { id: 'amoled', bg: '#000000', surface: '#0D0E11', border: '#2A2D36', text: '#FAFAFA' },
+  { id: 'paper', bg: '#F5F7FA', surface: '#FFFFFF', border: '#CBD5E1', text: '#0F172A' },
+  { id: 'sand', bg: '#F6F2E9', surface: '#FFFDF8', border: '#D6CCBA', text: '#1C1917' },
+];
+
+const ACCENT_PRESETS: { id: AccentColor; swatch: string }[] = [
+  { id: 'emerald', swatch: '#10B981' },
+  { id: 'blue', swatch: '#3B82F6' },
+  { id: 'violet', swatch: '#8B5CF6' },
+  { id: 'amber', swatch: '#F59E0B' },
+  { id: 'rose', swatch: '#F43F5E' },
+  { id: 'cyan', swatch: '#06B6D4' },
+  { id: 'mono', swatch: '#71717A' },
+];
+
+export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts }) => {
   const {
     doc,
     t,
     lang,
+    theme,
+    accentColor,
+    isUpdatingRates,
+    refreshExchangeRates,
     updatePreferences,
     upsertCategory,
     deleteCategory,
@@ -71,7 +97,7 @@ export const SettingsPage: React.FC = () => {
       <div className="space-y-4 min-w-0">
         <button
           onClick={() => setSubView('hub')}
-          className="ak-card inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:border-emerald-500/40 cursor-pointer"
+          className="ak-card inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold hover:border-brand-500/40 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           {t.settings.backToSettings}
@@ -79,31 +105,30 @@ export const SettingsPage: React.FC = () => {
 
         {subView === 'sync' && <SyncPage />}
         {subView === 'smart' && <SmartPage />}
-        {subView === 'goals' && <GoalsRecurringPage />}
       </div>
     );
   }
 
   return (
     <div className="space-y-5 max-w-4xl min-w-0">
-      <h2 className="text-xl font-extrabold text-slate-900 dark:text-[#F4F6FA]">{t.settings.title}</h2>
+      <h2 className="text-xl font-extrabold">{t.settings.title}</h2>
 
       {/* Feature Sections tucked neatly inside Settings */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
         <button
           onClick={() => setSubView('sync')}
-          className="ak-card p-4 rounded-2xl hover:border-emerald-500/50 text-left flex items-center justify-between gap-3 transition-all cursor-pointer min-w-0"
+          className="ak-card p-4 rounded-2xl hover:border-brand-500/50 text-left flex items-center justify-between gap-3 transition-all cursor-pointer min-w-0"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-brand-500/12 text-brand-500 flex items-center justify-center shrink-0">
               <QrCode className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-[#F4F6FA] truncate">{t.settings.syncSection}</div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{t.settings.syncSectionDesc}</div>
+              <div className="text-sm font-bold truncate">{t.settings.syncSection}</div>
+              <div className="text-[11px] opacity-65 truncate">{t.settings.syncSectionDesc}</div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
         </button>
 
         <button
@@ -115,15 +140,15 @@ export const SettingsPage: React.FC = () => {
               <Brain className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-[#F4F6FA] truncate">{t.settings.smartSection}</div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{t.settings.smartSectionDesc}</div>
+              <div className="text-sm font-bold truncate">{t.settings.smartSection}</div>
+              <div className="text-[11px] opacity-65 truncate">{t.settings.smartSectionDesc}</div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
         </button>
 
         <button
-          onClick={() => setSubView('goals')}
+          onClick={() => onOpenGoalsDebts?.('debts')}
           className="ak-card p-4 rounded-2xl hover:border-purple-500/50 text-left flex items-center justify-between gap-3 transition-all cursor-pointer min-w-0"
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -131,27 +156,27 @@ export const SettingsPage: React.FC = () => {
               <Target className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-[#F4F6FA] truncate">{t.settings.goalsSection}</div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{t.settings.goalsSectionDesc}</div>
+              <div className="text-sm font-bold truncate">{t.settings.goalsSection}</div>
+              <div className="text-[11px] opacity-65 truncate">{t.settings.goalsSectionDesc}</div>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          <ChevronRight className="w-4 h-4 opacity-50 shrink-0" />
         </button>
       </div>
 
-      {/* General Settings: Language, Theme, Primary Currency (Custom SelectPicker!) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
+      {/* Language & Primary Currency */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
         <div className="ak-card p-4 rounded-2xl space-y-2.5">
-          <div className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-            <Globe className="w-4 h-4 text-emerald-500" /> {t.settings.language}
+          <div className="text-xs font-bold opacity-70 flex items-center gap-1.5">
+            <Globe className="w-4 h-4 text-brand-500" /> {t.settings.language}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => updatePreferences({ language: 'ru' })}
               className={`py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 lang === 'ru'
-                  ? 'border-emerald-500 bg-emerald-500/14 text-emerald-800 dark:text-emerald-200'
-                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-700 dark:text-slate-300'
+                  ? 'border-brand-500 bg-brand-500/14 text-brand-500'
+                  : 'border-[var(--ak-border)] ak-surface-alt opacity-80 hover:opacity-100'
               }`}
             >
               Русский
@@ -160,37 +185,11 @@ export const SettingsPage: React.FC = () => {
               onClick={() => updatePreferences({ language: 'en' })}
               className={`py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 lang === 'en'
-                  ? 'border-emerald-500 bg-emerald-500/14 text-emerald-800 dark:text-emerald-200'
-                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-700 dark:text-slate-300'
+                  ? 'border-brand-500 bg-brand-500/14 text-brand-500'
+                  : 'border-[var(--ak-border)] ak-surface-alt opacity-80 hover:opacity-100'
               }`}
             >
               English
-            </button>
-          </div>
-        </div>
-
-        <div className="ak-card p-4 rounded-2xl space-y-2.5">
-          <div className="text-xs font-bold text-slate-600 dark:text-slate-400">{t.settings.theme}</div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => updatePreferences({ theme: 'dark' })}
-              className={`py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                doc.preferences.theme === 'dark'
-                  ? 'border-emerald-500 bg-emerald-500/14 text-emerald-800 dark:text-emerald-200'
-                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <Moon className="w-3.5 h-3.5" /> {t.settings.dark}
-            </button>
-            <button
-              onClick={() => updatePreferences({ theme: 'light' })}
-              className={`py-2.5 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                doc.preferences.theme === 'light'
-                  ? 'border-emerald-500 bg-emerald-500/14 text-emerald-800 dark:text-emerald-200'
-                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" /> {t.settings.light}
             </button>
           </div>
         </div>
@@ -210,13 +209,108 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Appearance: 5 Themes & 7 Accent Colors */}
+      <div className="ak-card p-5 rounded-3xl space-y-4 min-w-0">
+        <div className="space-y-2.5">
+          <div className="text-xs font-bold opacity-70 flex items-center gap-1.5">
+            <Palette className="w-4 h-4 text-brand-500" /> {t.settings.theme}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {THEME_PRESETS.map((preset) => {
+              const active = theme === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => updatePreferences({ theme: preset.id })}
+                  className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2 ${
+                    active
+                      ? 'border-brand-500 bg-brand-500/12'
+                      : 'border-[var(--ak-border)] ak-surface-alt hover:border-brand-500/40'
+                  }`}
+                >
+                  <div
+                    className="h-9 w-full rounded-xl p-1.5 flex items-end justify-between border"
+                    style={{ backgroundColor: preset.bg, borderColor: preset.border }}
+                  >
+                    <div
+                      className="h-4 w-2/3 rounded-md border"
+                      style={{ backgroundColor: preset.surface, borderColor: preset.border }}
+                    />
+                    <span
+                      className="w-2.5 h-2.5 rounded-full"
+                      style={{ backgroundColor: ACCENT_PRESETS.find((a) => a.id === accentColor)?.swatch || '#10B981' }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold truncate">{t.settings.themes[preset.id]}</span>
+                    {active && <Check className="w-3.5 h-3.5 text-brand-500 shrink-0" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2.5 pt-2 border-t border-[var(--ak-border)]">
+          <div className="text-xs font-bold opacity-70">{t.settings.accentColor}</div>
+          <div className="flex flex-wrap gap-2">
+            {ACCENT_PRESETS.map((preset) => {
+              const active = accentColor === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => updatePreferences({ accentColor: preset.id })}
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'border-brand-500 bg-brand-500/12 text-brand-500'
+                      : 'border-[var(--ak-border)] ak-surface-alt opacity-85 hover:opacity-100'
+                  }`}
+                >
+                  <span
+                    className="w-4 h-4 rounded-full flex items-center justify-center shrink-0 border border-black/10"
+                    style={{ backgroundColor: preset.swatch }}
+                  >
+                    {active && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                  </span>
+                  <span>{t.settings.accents[preset.id]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* Exchange Rates */}
       <div className="ak-card p-5 rounded-3xl space-y-3 min-w-0">
-        <div>
-          <h3 className="font-bold text-sm text-slate-900 dark:text-[#F4F6FA]">{t.settings.exchangeRates}</h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            {t.settings.rateHint} ({doc.preferences.baseCurrency})
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-bold text-sm">{t.settings.exchangeRates}</h3>
+            <p className="text-xs opacity-65">
+              {t.settings.rateHint} ({doc.preferences.baseCurrency})
+            </p>
+            {doc.preferences.ratesUpdatedAt && (
+              <p className="text-[11px] opacity-60 mt-1 num-tabular">
+                {t.settings.ratesUpdatedAt}:{' '}
+                {new Date(doc.preferences.ratesUpdatedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => refreshExchangeRates()}
+            disabled={isUpdatingRates}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-on-brand text-xs font-bold shadow-sm cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isUpdatingRates ? 'animate-spin' : ''}`} />
+            {isUpdatingRates ? t.settings.updatingRates : t.settings.refreshRates}
+          </button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {Object.keys(CURRENCIES)
@@ -224,9 +318,9 @@ export const SettingsPage: React.FC = () => {
             .map((code) => (
               <div
                 key={code}
-                className="p-3 rounded-2xl bg-slate-50 dark:bg-[#181E28] border border-slate-200/80 dark:border-white/[0.06]"
+                className="p-3 rounded-2xl ak-surface-alt border border-[var(--ak-border)]"
               >
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[11px] font-bold opacity-70 mb-1">
                   1 {code} ({CURRENCIES[code].symbol}) =
                 </label>
                 <input
@@ -234,7 +328,7 @@ export const SettingsPage: React.FC = () => {
                   step="any"
                   value={doc.preferences.exchangeRates[code] ?? 1}
                   onChange={(e) => handleRateChange(code, e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#11151C] border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-[#F4F6FA] num-tabular"
+                  className="w-full px-2.5 py-1.5 rounded-xl ak-surface border border-[var(--ak-border)] text-sm font-bold num-tabular focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
             ))}
@@ -244,10 +338,10 @@ export const SettingsPage: React.FC = () => {
       {/* Categories */}
       <div className="ak-card p-5 rounded-3xl space-y-3 min-w-0">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-900 dark:text-[#F4F6FA]">{t.settings.categories}</h3>
+          <h3 className="font-bold text-sm">{t.settings.categories}</h3>
           <button
             onClick={() => setCatModal(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> {t.settings.addCategory}
           </button>
@@ -257,7 +351,7 @@ export const SettingsPage: React.FC = () => {
           {categories.map((c) => (
             <div
               key={c.id}
-              className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 dark:bg-[#181E28] border border-slate-200/80 dark:border-white/[0.06] min-w-0"
+              className="flex items-center justify-between gap-2 p-2.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] min-w-0"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
@@ -267,17 +361,17 @@ export const SettingsPage: React.FC = () => {
                   <IconBadge name={c.icon} className="w-4 h-4" style={{ color: c.color }} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-[#F4F6FA] truncate">
+                  <div className="text-xs font-bold truncate">
                     {getCategoryName(c, lang)}
                   </div>
-                  <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 uppercase">
+                  <div className="text-[10px] font-medium opacity-60 uppercase">
                     {c.type} · {c.bucket}
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => deleteCategory(c.id)}
-                className="p-1 text-slate-500 dark:text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
+                className="p-1 opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -288,7 +382,7 @@ export const SettingsPage: React.FC = () => {
 
       {/* Data Management */}
       <div className="ak-card p-5 rounded-3xl space-y-3">
-        <h3 className="font-bold text-sm text-slate-900 dark:text-[#F4F6FA]">{t.settings.dataSection}</h3>
+        <h3 className="font-bold text-sm">{t.settings.dataSection}</h3>
         <button
           onClick={() => {
             if (confirm(t.settings.clearConfirm)) clearAllData();
@@ -299,8 +393,8 @@ export const SettingsPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="p-4 rounded-2xl bg-slate-200/60 dark:bg-[#11151C] border border-slate-200 dark:border-white/[0.07] text-xs text-slate-600 dark:text-slate-400">
-        <strong className="text-slate-900 dark:text-[#F4F6FA]">akchadas</strong> — {t.settings.aboutDesc}
+      <div className="p-4 rounded-2xl ak-surface-alt border border-[var(--ak-border)] text-xs opacity-75">
+        <strong className="opacity-100">akchadas</strong> — {t.settings.aboutDesc}
       </div>
 
       <Modal open={catModal} onClose={() => setCatModal(false)} title={t.settings.addCategory}>
@@ -334,21 +428,21 @@ export const SettingsPage: React.FC = () => {
               placeholder={t.settings.categoryNameRu}
               value={cNameRu}
               onChange={(e) => setCNameRu(e.target.value)}
-              className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA]"
+              className="px-3 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             <input
               type="text"
               placeholder={t.settings.categoryNameEn}
               value={cNameEn}
               onChange={(e) => setCNameEn(e.target.value)}
-              className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA]"
+              className="px-3 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <select
               value={cType}
               onChange={(e) => setCType(e.target.value as 'expense' | 'income')}
-              className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA]"
+              className="px-3 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="expense">{t.tx.expense}</option>
               <option value="income">{t.tx.income}</option>
@@ -356,7 +450,7 @@ export const SettingsPage: React.FC = () => {
             <select
               value={cBucket}
               onChange={(e) => setCBucket(e.target.value as BudgetBucket)}
-              className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA]"
+              className="px-3 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="need">{t.budget.needs}</option>
               <option value="want">{t.budget.wants}</option>
@@ -371,8 +465,8 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => setCIcon(key)}
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer ${
                   cIcon === key
-                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                    : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-600 dark:text-slate-400'
+                    ? 'border-brand-500 bg-brand-500/15 text-brand-500'
+                    : 'border-[var(--ak-border)] ak-surface-alt opacity-75 hover:opacity-100'
                 }`}
               >
                 <IconBadge name={key} className="w-4 h-4" />
@@ -384,19 +478,19 @@ export const SettingsPage: React.FC = () => {
             placeholder={t.settings.keywords}
             value={cKeywords}
             onChange={(e) => setCKeywords(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-[#F4F6FA]"
+            className="w-full px-3 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => setCatModal(false)}
-              className="px-4 py-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer"
+              className="px-4 py-2 text-sm opacity-75 hover:opacity-100 cursor-pointer"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-bold cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer"
             >
               {t.common.save}
             </button>

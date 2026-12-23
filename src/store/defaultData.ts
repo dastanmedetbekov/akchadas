@@ -36,6 +36,7 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       keywords: [
         'grocery', 'supermarket', 'market', 'food',
         'глобус', 'globus', 'народный', 'фрунзе', 'азия', 'asia', 'куликовский',
+        'бимар', 'bimar', 'осоо бимар',
         'продукты', 'супермаркет', 'магазин', 'еда', 'базар', 'ошский', 'алма',
       ],
       updatedAt: ts,
@@ -65,7 +66,7 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       icon: 'car',
       keywords: [
         'uber', 'taxi', 'bus', 'fuel', 'gas', 'parking', 'yandex', 'namba',
-        'яндекс такси', 'такси', 'намба', 'бензин', 'азс', 'автобус', 'транспорт', 'проезд',
+        'яндекс такси', 'такси', 'намба', 'бензин', 'азс', 'автобус', 'маршрутка', 'транспорт', 'проезд',
         'газпром', 'red petroleum', 'партнер нефть', 'bishkek petroleum', 'тулпар',
       ],
       updatedAt: ts,
@@ -124,6 +125,7 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       icon: 'coffee',
       keywords: [
         'coffee', 'cafe', 'restaurant', 'pizza', 'sushi', 'burger', 'glovo', 'wolt',
+        'canteen', 'manas canteen', 'столовая',
         'кофе', 'кафе', 'ресторан', 'пицца', 'суши', 'доставка', 'обед', 'шаурма',
         'сиера', 'sierra', 'нават', 'navat', 'фаиза', 'faiza', 'бублик', 'адриано', 'adriano', 'глово',
       ],
@@ -152,7 +154,7 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       color: '#a855f7',
       icon: 'film',
       keywords: [
-        'netflix', 'spotify', 'youtube', 'cinema', 'steam', 'game', 'subscription',
+        'netflix', 'spotify', 'google *spotify', 'imusician', 'youtube', 'cinema', 'steam', 'game', 'subscription',
         'кино', 'подписка', 'игры', 'музыка', 'концерт', 'кинотеатр',
       ],
       updatedAt: ts,
@@ -202,7 +204,7 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       bucket: 'savings',
       color: '#10b981',
       icon: 'briefcase',
-      keywords: ['salary', 'payroll', 'paycheck', 'аванс', 'зарплата', 'зп', 'оклад'],
+      keywords: ['salary', 'salary payment', 'university', 'payroll', 'paycheck', 'аванс', 'зарплата', 'зп', 'оклад'],
       updatedAt: ts,
     },
     {
@@ -238,7 +240,8 @@ export function createEmptyDocument(lang: Language = 'ru', baseCurrency = 'KGS')
     lastModifiedBy: 'local',
     preferences: {
       language: lang,
-      theme: 'dark',
+      theme: 'obsidian',
+      accentColor: 'emerald',
       baseCurrency,
       exchangeRates: {
         KGS: 1,
@@ -281,7 +284,7 @@ export function createDefaultSyncSettings(): LocalSyncSettings {
       authorName: 'akchadas',
       authorEmail: 'akchadas@local',
       encryptionPassphrase: '',
-      autoSyncOnChange: false,
+      autoSyncOnChange: true,
       filePath: 'akchadas-ledger.json',
     },
     wifi: {

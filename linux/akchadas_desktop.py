@@ -378,6 +378,42 @@ class LocalAppHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, {"hasPending": False})
             return
 
+        if path == "/api/rates":
+            from urllib.parse import parse_qs, urlparse
+
+            qs = parse_qs(urlparse(self.path).query)
+            base = (qs.get("base", ["KGS"])[0] or "KGS").upper()
+            try:
+                req = urllib.request.Request(
+                    f"https://open.er-api.com/v6/latest/{base}",
+                    headers={"User-Agent": "akchadas/1.1"},
+                )
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data.get("rates"), dict):
+                    self._send_json(200, {"ok": True, "rates": data["rates"], "source": "open.er-api.com"})
+                    return
+            except Exception:
+                pass
+            try:
+                low = base.lower()
+                req2 = urllib.request.Request(
+                    f"https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/{low}.json",
+                    headers={"User-Agent": "akchadas/1.1"},
+                )
+                with urllib.request.urlopen(req2, timeout=12) as resp2:
+                    data2 = json.loads(resp2.read().decode("utf-8"))
+                raw_rates = data2.get(low)
+                if isinstance(raw_rates, dict):
+                    upper = {k.upper(): v for k, v in raw_rates.items() if isinstance(v, (int, float))}
+                    self._send_json(200, {"ok": True, "rates": upper, "source": "currency-api"})
+                    return
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "message": f"Failed to fetch rates: {exc}"})
+                return
+            self._send_json(502, {"ok": False, "message": "No exchange rate provider responded"})
+            return
+
         rel = path.lstrip("/") or "index.html"
         target = (DIST_DIR / rel).resolve()
         if not str(target).startswith(str(DIST_DIR.resolve())) or not target.exists() or target.is_dir():

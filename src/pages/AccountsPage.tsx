@@ -1,24 +1,42 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, Edit3, Plus, Trash2, Wallet } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRightLeft, CreditCard, Edit3, HandCoins, Plus, Target, Trash2, Wallet } from 'lucide-react';
 import { ACCOUNT_ICON_KEYS, IconBadge } from '../components/IconBadge';
 import { SelectPicker } from '../components/SelectPicker';
+import { GoalsRecurringPage } from './GoalsRecurringPage';
 import { useBudget } from '../store/useBudgetStore';
 import { activeItems, computeAccountBalances, computeNetWorth } from '../engine/smartAnalytics';
 import { CURRENCIES, formatMoney } from '../i18n';
 import { Modal } from '../components/Modal';
-import type { Account, AccountType } from '../types/budget';
+import type { Account, AccountsSubTab, AccountType } from '../types/budget';
 
 interface AccountsPageProps {
   onQuickTransfer: () => void;
+  initialSubTab?: AccountsSubTab;
+  onSubTabChange?: (sub: AccountsSubTab) => void;
 }
 
 const COLORS = ['#10b981', '#0d9488', '#3b82f6', '#f59e0b', '#8b5cf6', '#f43f5e', '#06b6d4'];
 
-export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) => {
+export const AccountsPage: React.FC<AccountsPageProps> = ({
+  onQuickTransfer,
+  initialSubTab = 'accounts',
+  onSubTabChange,
+}) => {
   const { doc, t, lang, upsertAccount, deleteAccount, showToast } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
 
+  const [subTab, setSubTab] = useState<AccountsSubTab>(initialSubTab);
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  const handleSubTabChange = (next: AccountsSubTab) => {
+    setSubTab(next);
+    onSubTabChange?.(next);
+  };
+
   const accounts = useMemo(() => activeItems(doc.accounts), [doc.accounts]);
+  const openDebtsCount = useMemo(() => activeItems(doc.debts).filter((d) => !d.settled).length, [doc.debts]);
   const balances = useMemo(() => computeAccountBalances(doc), [doc]);
   const netWorth = useMemo(() => computeNetWorth(doc), [doc]);
 
@@ -98,25 +116,67 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
 
   return (
     <div className="space-y-5 min-w-0">
+      {/* Top Sub-Tab Switcher: Accounts / Debts / Goals & Bills */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-extrabold text-slate-900 dark:text-[#F4F6FA]">{t.accounts.title}</h2>
-        <div className="flex items-center gap-2">
-          {accounts.length >= 2 && (
-            <button
-              onClick={onQuickTransfer}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-bold cursor-pointer"
-            >
-              <ArrowRightLeft className="w-4 h-4" /> {t.accounts.transferQuick}
-            </button>
-          )}
-          <button
-            onClick={() => openModal()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> {t.accounts.addAccount}
-          </button>
+        <div className="inline-flex p-1 rounded-2xl ak-surface-alt border border-[var(--ak-border)] max-w-full overflow-x-auto">
+          {(
+            [
+              { id: 'accounts', label: t.accounts.title, icon: CreditCard },
+              { id: 'debts', label: t.goals.tabDebts, icon: HandCoins, badge: openDebtsCount },
+              { id: 'goals', label: t.goals.tabGoals, icon: Target },
+            ] as { id: AccountsSubTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[]
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = subTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => handleSubTabChange(item.id)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                  active ? 'bg-brand-500 text-on-brand shadow-sm' : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+                {item.badge && item.badge > 0 ? (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      active ? 'bg-white/20 text-on-brand' : 'bg-brand-500/20 text-brand-500'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
+
+        {subTab === 'accounts' && (
+          <div className="flex items-center gap-2">
+            {accounts.length >= 2 && (
+              <button
+                onClick={onQuickTransfer}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-xs font-bold cursor-pointer"
+              >
+                <ArrowRightLeft className="w-4 h-4" /> {t.accounts.transferQuick}
+              </button>
+            )}
+            <button
+              onClick={() => openModal()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold shadow-lg cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> {t.accounts.addAccount}
+            </button>
+          </div>
+        )}
       </div>
+
+      {subTab === 'debts' && <GoalsRecurringPage mode="debts" />}
+      {subTab === 'goals' && <GoalsRecurringPage mode="goals" />}
+
+      {subTab === 'accounts' && (
+        <>
 
       {accounts.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
@@ -143,7 +203,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
 
       {accounts.length === 0 ? (
         <div className="ak-card p-10 rounded-3xl border-dashed text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-brand-500/12 text-brand-500 flex items-center justify-center">
             <Wallet className="w-6 h-6" />
           </div>
           <div>
@@ -152,7 +212,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
           </div>
           <button
             onClick={() => openModal()}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold shadow-lg cursor-pointer"
           >
             <Plus className="w-4 h-4" /> {t.accounts.addAccount}
           </button>
@@ -189,7 +249,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => openModal(acc)}
-                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer"
+                      className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-500 cursor-pointer"
                     >
                       <Edit3 className="w-4 h-4" />
                     </button>
@@ -234,6 +294,8 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
           })}
         </div>
       )}
+        </>
+      )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? t.accounts.editAccount : t.accounts.addAccount}>
         <form onSubmit={handleSave} className="space-y-4">
@@ -245,7 +307,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
               placeholder={t.accounts.namePlaceholder}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -297,8 +359,8 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
                 onClick={() => setIcon(key)}
                 className={`w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer ${
                   icon === key
-                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                    : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#181E28] text-slate-600 dark:text-slate-400'
+                    ? 'border-brand-500 bg-brand-500/15 text-brand-500'
+                    : 'border-[var(--ak-border)] ak-surface-alt opacity-75 hover:opacity-100'
                 }`}
               >
                 <IconBadge name={key} className="w-4 h-4" />
@@ -325,7 +387,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
               type="checkbox"
               checked={includeInNetWorth}
               onChange={(e) => setIncludeInNetWorth(e.target.checked)}
-              className="w-4 h-4 accent-emerald-500"
+              className="w-4 h-4 accent-[var(--ak-brand-500)]"
             />
             {t.accounts.includeInNetWorth}
           </label>
@@ -334,13 +396,13 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({ onQuickTransfer }) =
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1B2230] cursor-pointer"
+              className="px-4 py-2.5 rounded-xl text-sm font-medium opacity-75 hover:opacity-100 hover:bg-[var(--ak-surface-alt)] cursor-pointer"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer"
             >
               {t.common.save}
             </button>

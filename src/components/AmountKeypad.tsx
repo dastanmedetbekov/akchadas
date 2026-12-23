@@ -252,13 +252,13 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
       : tone === 'transfer'
       ? 'bg-sky-500 hover:bg-sky-600 shadow-sky-500/25 text-white'
       : tone === 'neutral'
-      ? 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/25 text-white'
+      ? 'bg-brand-500 hover:bg-brand-600 text-on-brand'
       : 'bg-rose-500 hover:bg-rose-600 shadow-rose-500/25 text-white';
 
   const keyDigit =
-    'numpad-key h-12 sm:h-13 rounded-2xl bg-slate-100 dark:bg-[#1B2230] hover:bg-slate-200/80 dark:hover:bg-[#242D40] border border-slate-200/80 dark:border-white/[0.07] text-xl font-semibold text-slate-900 dark:text-[#F4F6FA] flex items-center justify-center cursor-pointer num-tabular';
+    'numpad-key h-12 sm:h-13 rounded-2xl ak-surface-alt hover:border-brand-500/35 border border-[var(--ak-border)] text-xl font-semibold flex items-center justify-center cursor-pointer num-tabular';
   const keyOp =
-    'numpad-key h-12 sm:h-13 rounded-2xl bg-emerald-500/12 dark:bg-emerald-500/16 hover:bg-emerald-500/20 border border-emerald-500/25 text-xl font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center cursor-pointer';
+    'numpad-key h-12 sm:h-13 rounded-2xl bg-brand-500/12 hover:bg-brand-500/20 border border-brand-500/25 text-xl font-bold text-brand-500 flex items-center justify-center cursor-pointer';
 
   return (
     <div className="space-y-3 select-none">

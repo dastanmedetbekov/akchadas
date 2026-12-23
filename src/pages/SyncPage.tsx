@@ -117,7 +117,7 @@ export const SyncPage: React.FC = () => {
   const handleImportedQR = (bundle: QRTransferBundle) => {
     updateSyncSettings((prev) => ({
       ...prev,
-      git: bundle.git ? { ...prev.git, ...bundle.git, enabled: true } : prev.git,
+      git: bundle.git ? { ...prev.git, ...bundle.git, enabled: true, autoSyncOnChange: true } : prev.git,
       wifi: bundle.wifi
         ? {
             ...prev.wifi,
@@ -212,8 +212,8 @@ export const SyncPage: React.FC = () => {
               onClick={() => setTab(item.id as typeof tab)}
               className={`sm:flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                 active
-                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow'
-                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'ak-surface text-brand-500 shadow'
+                  : 'opacity-65 hover:opacity-100'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -228,7 +228,7 @@ export const SyncPage: React.FC = () => {
           <div className="lg:col-span-7 p-5 rounded-2xl ak-card space-y-4 min-w-0">
             <div>
               <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <QrCode className="w-5 h-5 text-emerald-500 shrink-0" />
+                <QrCode className="w-5 h-5 text-brand-500 shrink-0" />
                 {t.sync.qrGenerateTitle}
               </h3>
               <p className="text-xs text-slate-500 mt-1">{t.sync.qrGenerateDesc}</p>
@@ -240,14 +240,14 @@ export const SyncPage: React.FC = () => {
                   type="checkbox"
                   checked={includeGit}
                   onChange={(e) => setIncludeGit(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 shrink-0"
+                  className="w-4 h-4 accent-[var(--ak-brand-500)] shrink-0"
                 />
                 <span className="flex-1">{t.sync.qrIncludeGit}</span>
                 {!syncSettings.git.repoUrl && (
                   <button
                     type="button"
                     onClick={() => setTab('git')}
-                    className="text-xs text-emerald-500 underline cursor-pointer shrink-0"
+                    className="text-xs text-brand-500 underline cursor-pointer shrink-0"
                   >
                     {t.sync.tabGit}
                   </button>
@@ -259,7 +259,7 @@ export const SyncPage: React.FC = () => {
                   type="checkbox"
                   checked={includeWifi}
                   onChange={(e) => setIncludeWifi(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 shrink-0"
+                  className="w-4 h-4 accent-[var(--ak-brand-500)] shrink-0"
                 />
                 <span className="flex-1">{t.sync.qrIncludeWifi}</span>
                 {!wifiStatus.running && (
@@ -278,7 +278,7 @@ export const SyncPage: React.FC = () => {
                   type="checkbox"
                   checked={includeEncryption}
                   onChange={(e) => setIncludeEncryption(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 shrink-0"
+                  className="w-4 h-4 accent-[var(--ak-brand-500)] shrink-0"
                 />
                 {t.sync.qrIncludeEncryption}
               </label>
@@ -326,7 +326,7 @@ export const SyncPage: React.FC = () => {
                   <div className="flex justify-center gap-2">
                     <button
                       onClick={() => setTab('git')}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold cursor-pointer"
                     >
                       {t.sync.tabGit}
                     </button>
@@ -353,7 +353,7 @@ export const SyncPage: React.FC = () => {
 
             <button
               onClick={() => setScannerOpen(true)}
-              className="w-full py-4 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-xl shadow-emerald-500/30 flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+              className="w-full py-4 px-5 rounded-2xl bg-brand-500 hover:bg-brand-600 text-on-brand font-bold text-sm shadow-xl flex items-center justify-center gap-2.5 transition-all cursor-pointer"
             >
               <Camera className="w-5 h-5" />
               {t.sync.qrScanCamera}
@@ -361,7 +361,7 @@ export const SyncPage: React.FC = () => {
 
             <div className="space-y-2 pt-4 border-t border-white/10">
               <button
-                onClick={runGitSync}
+                onClick={() => runGitSync()}
                 disabled={isSyncing || !syncSettings.git.repoUrl}
                 className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-40 text-xs font-semibold flex items-center justify-between cursor-pointer"
               >
@@ -488,13 +488,30 @@ export const SyncPage: React.FC = () => {
               />
               <p className="text-[11px] text-slate-500 mt-1">{t.sync.encryptionHint}</p>
             </div>
+
+            <div className="md:col-span-2">
+              <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncSettings.git.autoSyncOnChange !== false}
+                  onChange={(e) =>
+                    updateSyncSettings((prev) => ({
+                      ...prev,
+                      git: { ...prev.git, autoSyncOnChange: e.target.checked },
+                    }))
+                  }
+                  className="w-4 h-4 accent-[var(--ak-brand-500)] shrink-0"
+                />
+                <span>{t.sync.autoSync}</span>
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
-              onClick={runGitSync}
+              onClick={() => runGitSync()}
               disabled={isSyncing || !syncSettings.git.repoUrl}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-emerald-500/20 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-on-brand text-sm font-bold shadow-lg cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
               {t.sync.syncNow}
@@ -643,7 +660,7 @@ export const SyncPage: React.FC = () => {
               <button
                 onClick={() => runWifiPeerSync()}
                 disabled={isSyncing || !syncSettings.wifi.peerUrl}
-                className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-on-brand text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                 {t.sync.syncWifiNow}
@@ -665,7 +682,7 @@ export const SyncPage: React.FC = () => {
           <div className="p-5 rounded-2xl ak-card flex flex-wrap items-center gap-3">
             <button
               onClick={handleExportJson}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer"
             >
               <Download className="w-4 h-4" /> {t.sync.exportJson}
             </button>

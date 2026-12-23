@@ -36,20 +36,21 @@ export const Modal: React.FC<ModalProps> = ({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 w-full ${maxWidth} max-h-[94vh] overflow-y-auto rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-[#11151C] text-slate-900 dark:text-[#F4F6FA] border border-slate-200 dark:border-white/10 shadow-2xl`}
+        className={`relative z-10 w-full ${maxWidth} max-h-[94vh] overflow-y-auto overscroll-contain rounded-t-[28px] sm:rounded-3xl ak-surface border border-[var(--ak-border)] shadow-2xl`}
+        style={{ color: 'var(--ak-text)' }}
       >
         <div
           className={`sticky top-0 z-10 flex items-center justify-between px-5 ${
             compactHeader ? 'py-3' : 'py-4'
-          } border-b border-slate-200/80 dark:border-white/[0.08] bg-white/95 dark:bg-[#11151C]/95 backdrop-blur-md`}
+          } border-b border-[var(--ak-border)] ak-glass-bar`}
         >
-          <h3 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-[#F4F6FA] truncate">
+          <h3 className="text-base sm:text-lg font-bold tracking-tight truncate">
             {title}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1B2230] transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-xl opacity-70 hover:opacity-100 hover:bg-[var(--ak-surface-alt)] transition-colors cursor-pointer shrink-0"
             aria-label="Close"
           >
             <X className="w-5 h-5" />

@@ -22,9 +22,9 @@ import {
 import { formatMoney } from '../i18n';
 
 export const SmartPage: React.FC = () => {
-  const { doc, selectedMonth, t, lang } = useBudget();
+  const { doc, selectedMonth, t, lang, isDarkTheme } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
-  const isDark = doc.preferences.theme === 'dark';
+  const isDark = isDarkTheme;
   const tooltipStyle = isDark
     ? { backgroundColor: '#141923', borderColor: 'rgba(255,255,255,0.12)', borderRadius: '14px', color: '#F4F6FA', fontSize: '12px' }
     : { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', borderRadius: '14px', color: '#0F172A', fontSize: '12px', boxShadow: '0 8px 24px -8px rgba(15,23,42,0.18)' };
@@ -98,7 +98,7 @@ export const SmartPage: React.FC = () => {
     <div className="space-y-5 min-w-0">
       <div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-emerald-500" />
+          <Sparkles className="w-5 h-5 text-brand-500" />
           {t.smart.title}
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">{t.smart.subtitle}</p>
@@ -247,7 +247,7 @@ export const SmartPage: React.FC = () => {
       <div className="p-5 rounded-2xl ak-card rounded-3xl space-y-4 min-w-0 overflow-hidden">
         <div>
           <h3 className="font-semibold text-base text-slate-900 dark:text-white flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-emerald-500" />
+            <Sliders className="w-4 h-4 text-brand-500" />
             {t.smart.whatIfTitle}
           </h3>
           <p className="text-xs text-slate-500">{t.smart.whatIfDesc}</p>
@@ -258,7 +258,7 @@ export const SmartPage: React.FC = () => {
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <span className="text-slate-600 dark:text-slate-300">{t.smart.cutWantsBy}</span>
-                <span className="font-bold text-emerald-500">{cutWantsPct}%</span>
+                <span className="font-bold text-brand-500">{cutWantsPct}%</span>
               </div>
               <input
                 type="range"
@@ -267,14 +267,14 @@ export const SmartPage: React.FC = () => {
                 step={5}
                 value={cutWantsPct}
                 onChange={(e) => setCutWantsPct(Number(e.target.value))}
-                className="w-full accent-emerald-500"
+                className="w-full accent-[var(--ak-brand-500)]"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs mb-1">
                 <span className="text-slate-600 dark:text-slate-300">{t.smart.extraMonthlySave}</span>
-                <span className="font-bold text-emerald-500">{formatMoney(extraMonthly, baseCur, lang)}</span>
+                <span className="font-bold text-brand-500">{formatMoney(extraMonthly, baseCur, lang)}</span>
               </div>
               <input
                 type="range"
@@ -283,7 +283,7 @@ export const SmartPage: React.FC = () => {
                 step={baseCur === 'KGS' || baseCur === 'RUB' ? 1000 : 50}
                 value={extraMonthly}
                 onChange={(e) => setExtraMonthly(Number(e.target.value))}
-                className="w-full accent-emerald-500"
+                className="w-full accent-[var(--ak-brand-500)]"
               />
             </div>
 

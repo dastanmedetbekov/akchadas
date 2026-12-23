@@ -91,7 +91,7 @@ export const BudgetPage: React.FC = () => {
                 n > 0 ? 'success' : 'info'
               );
             }}
-            className="ak-card inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 cursor-pointer"
+            className="ak-card inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold hover:border-brand-500/40 cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" /> {t.budget.copyPrevMonth}
           </button>
@@ -113,7 +113,7 @@ export const BudgetPage: React.FC = () => {
           </button>
           <button
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold shadow-lg shadow-emerald-500/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold shadow-lg cursor-pointer"
           >
             <Plus className="w-4 h-4" /> {t.budget.addBudgetLimit}
           </button>
@@ -129,7 +129,7 @@ export const BudgetPage: React.FC = () => {
               value={doc.preferences.monthlyIncomeTarget || ''}
               onChange={(e) => updatePreferences({ monthlyIncomeTarget: parseFloat(e.target.value) || 0 })}
               placeholder="0"
-              className="w-full text-xl font-extrabold bg-transparent text-slate-900 dark:text-[#F4F6FA] border-b border-dashed border-slate-300 dark:border-white/20 focus:border-emerald-500 focus:outline-none pb-0.5 num-tabular"
+              className="w-full text-xl font-extrabold bg-transparent border-b border-dashed border-[var(--ak-border)] focus:border-brand-500 focus:outline-none pb-0.5 num-tabular"
             />
             <span className="text-sm font-bold text-slate-500 dark:text-slate-400 shrink-0">{baseCur}</span>
           </div>
@@ -315,7 +315,7 @@ export const BudgetPage: React.FC = () => {
               type="checkbox"
               checked={rollover}
               onChange={(e) => setRollover(e.target.checked)}
-              className="w-4 h-4 rounded accent-emerald-500"
+              className="w-4 h-4 rounded accent-[var(--ak-brand-500)]"
             />
             {t.budget.rollover}
           </label>

@@ -150,7 +150,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
   };
 
   const selectClass =
-    'px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-900 dark:text-[#F4F6FA] focus:outline-none focus:ring-2 focus:ring-emerald-500';
+    'px-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
     <div className="space-y-4 min-w-0">
@@ -184,7 +184,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t.common.search}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-[#F4F6FA] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full pl-9 pr-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
 
@@ -193,8 +193,8 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
               onClick={() => setMonthScope('month')}
               className={`px-3 py-1.5 rounded-lg cursor-pointer ${
                 monthScope === 'month'
-                  ? 'bg-white dark:bg-[#252E40] shadow-sm text-emerald-700 dark:text-emerald-300'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'ak-surface shadow-sm text-brand-500'
+                  : 'opacity-65 hover:opacity-100'
               }`}
             >
               {t.common.month}
@@ -203,8 +203,8 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
               onClick={() => setMonthScope('all')}
               className={`px-3 py-1.5 rounded-lg cursor-pointer ${
                 monthScope === 'all'
-                  ? 'bg-white dark:bg-[#252E40] shadow-sm text-emerald-700 dark:text-emerald-300'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'ak-surface shadow-sm text-brand-500'
+                  : 'opacity-65 hover:opacity-100'
               }`}
             >
               {t.common.all}
@@ -213,7 +213,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
 
           <button
             onClick={onOpenReceipt}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-500/15 text-brand-500 border border-brand-500/25 text-xs font-bold cursor-pointer"
           >
             <Receipt className="w-3.5 h-3.5" /> {t.receipt.button}
           </button>
@@ -306,7 +306,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
                               {tx.description}
                             </span>
                             {tx.bankName && (
-                              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold shrink-0">
+                              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-brand-500/12 text-brand-500 text-[10px] font-bold shrink-0">
                                 {tx.bankName}
                               </span>
                             )}
@@ -334,7 +334,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
                         </div>
                         <button
                           onClick={() => onEditTx(tx)}
-                          className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-[#242D40] cursor-pointer"
+                          className="p-1.5 rounded-lg opacity-65 hover:opacity-100 hover:text-brand-500 hover:bg-[var(--ak-surface-alt)] cursor-pointer"
                           title={t.common.edit}
                         >
                           <Edit3 className="w-4 h-4" />

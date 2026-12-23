@@ -7,7 +7,11 @@ import { convertCurrency, formatMoney, formatShortDate, getCategoryName, todayIs
 import { Modal } from '../components/Modal';
 import type { DebtDirection, RecurrenceFrequency } from '../types/budget';
 
-export const GoalsRecurringPage: React.FC = () => {
+interface GoalsRecurringPageProps {
+  mode?: 'all' | 'debts' | 'goals';
+}
+
+export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = 'all' }) => {
   const {
     doc,
     t,
@@ -25,7 +29,12 @@ export const GoalsRecurringPage: React.FC = () => {
   } = useBudget();
 
   const baseCur = doc.preferences.baseCurrency;
-  const [subTab, setSubTab] = useState<'goals' | 'recurring' | 'debts'>('goals');
+  const [subTab, setSubTab] = useState<'goals' | 'recurring' | 'debts'>(mode === 'debts' ? 'debts' : 'goals');
+
+  React.useEffect(() => {
+    if (mode === 'debts') setSubTab('debts');
+    else if (mode === 'goals' && subTab === 'debts') setSubTab('goals');
+  }, [mode]);
 
   const goals = useMemo(() => activeItems(doc.goals), [doc.goals]);
   const recurring = useMemo(
@@ -86,30 +95,38 @@ export const GoalsRecurringPage: React.FC = () => {
   return (
     <div className="space-y-5 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-w-full overflow-x-auto">
-          {[
-            { id: 'goals', label: t.goals.tabGoals, icon: Target },
-            { id: 'recurring', label: t.goals.tabRecurring, icon: CalendarClock },
-            { id: 'debts', label: t.goals.tabDebts, icon: HandCoins },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setSubTab(tab.id as typeof subTab)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
-                  active
-                    ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow'
-                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        {mode !== 'debts' ? (
+          <div className="inline-flex p-1 rounded-2xl ak-surface-alt border border-[var(--ak-border)] max-w-full overflow-x-auto">
+            {(mode === 'goals'
+              ? [
+                  { id: 'goals', label: t.goals.tabGoals, icon: Target },
+                  { id: 'recurring', label: t.goals.tabRecurring, icon: CalendarClock },
+                ]
+              : [
+                  { id: 'goals', label: t.goals.tabGoals, icon: Target },
+                  { id: 'recurring', label: t.goals.tabRecurring, icon: CalendarClock },
+                  { id: 'debts', label: t.goals.tabDebts, icon: HandCoins },
+                ]
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = subTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setSubTab(tab.id as typeof subTab)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                    active ? 'bg-brand-500 text-on-brand shadow-sm' : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-sm font-bold opacity-80">{t.goals.tabDebts}</div>
+        )}
 
         <button
           onClick={() => {
@@ -120,7 +137,7 @@ export const GoalsRecurringPage: React.FC = () => {
               setRecModal(true);
             } else setDebtModal(true);
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shadow-lg shadow-emerald-500/20 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold shadow-lg cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           {subTab === 'goals' ? t.goals.addGoal : subTab === 'recurring' ? t.goals.addRecurring : t.goals.addDebt}
@@ -208,7 +225,7 @@ export const GoalsRecurringPage: React.FC = () => {
                     setContribAccountId(accounts[0]?.id || '');
                   }}
                   disabled={pct >= 100}
-                  className="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 text-emerald-600 dark:text-emerald-400 text-xs font-bold cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 disabled:opacity-50 text-brand-500 text-xs font-bold cursor-pointer"
                 >
                   {pct >= 100 ? t.goals.completed : `+ ${t.goals.contribute}`}
                 </button>
@@ -272,7 +289,7 @@ export const GoalsRecurringPage: React.FC = () => {
                         markRecurringPaid(r.id);
                         showToast(t.goals.markPaid, 'success');
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 text-brand-500 text-xs font-semibold cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" /> {t.goals.markPaid}
                     </button>
@@ -393,7 +410,7 @@ export const GoalsRecurringPage: React.FC = () => {
                 type="button"
                 onClick={() => setGIcon(key)}
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer ${
-                  gIcon === key ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-slate-200 dark:border-slate-700 text-slate-500'
+                  gIcon === key ? 'border-brand-500 bg-brand-500/15 text-brand-500' : 'border-[var(--ak-border)] ak-surface-alt opacity-70 hover:opacity-100'
                 }`}
               >
                 <IconBadge name={key} className="w-4 h-4" />
@@ -438,7 +455,7 @@ export const GoalsRecurringPage: React.FC = () => {
             <button type="button" onClick={() => setGoalModal(false)} className="px-4 py-2 text-sm cursor-pointer">
               {t.common.cancel}
             </button>
-            <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer">
               {t.common.save}
             </button>
           </div>
@@ -486,7 +503,7 @@ export const GoalsRecurringPage: React.FC = () => {
             <button type="button" onClick={() => setContribGoalId(null)} className="px-4 py-2 text-sm cursor-pointer">
               {t.common.cancel}
             </button>
-            <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer">
               {t.common.confirm}
             </button>
           </div>
@@ -594,7 +611,7 @@ export const GoalsRecurringPage: React.FC = () => {
             <button type="button" onClick={() => setRecModal(false)} className="px-4 py-2 text-sm cursor-pointer">
               {t.common.cancel}
             </button>
-            <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer">
               {t.common.save}
             </button>
           </div>
@@ -677,7 +694,7 @@ export const GoalsRecurringPage: React.FC = () => {
             <button type="button" onClick={() => setDebtModal(false)} className="px-4 py-2 text-sm cursor-pointer">
               {t.common.cancel}
             </button>
-            <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-semibold cursor-pointer">
+            <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-sm font-bold cursor-pointer">
               {t.common.save}
             </button>
           </div>

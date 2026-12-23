@@ -56,5 +56,6 @@ public class MainActivity extends BridgeActivity {
         settings.setTextZoom(100);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setHorizontalScrollBarEnabled(false);
+        webView.setVerticalScrollBarEnabled(true);
     }
 }

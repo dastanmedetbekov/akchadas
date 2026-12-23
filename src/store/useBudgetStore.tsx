@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AccentColor,
   Account,
   BudgetDocument,
   BudgetLimit,
@@ -12,6 +13,7 @@ import type {
   RecurringRule,
   SavingsGoal,
   SyncLogEntry,
+  ThemeMode,
   Transaction,
 } from '../types/budget';
 import {
@@ -21,6 +23,7 @@ import {
 } from './defaultData';
 import { mergeBudgetDocuments } from './mergeEngine';
 import { compute3MonthCategoryAverages, activeItems } from '../engine/smartAnalytics';
+import { fetchLiveExchangeRates } from '../engine/exchangeRates';
 import {
   detectPlatform,
   getDesktopApiBase,
@@ -37,10 +40,43 @@ import {
   stopWifiServer,
   syncWithWifiPeer,
 } from '../engine/sync/wifiSync';
-import { currentMonthKey, getTranslations, shiftMonth, todayIso, type Translations } from '../i18n';
+import { CURRENCIES, currentMonthKey, getTranslations, shiftMonth, todayIso, type Translations } from '../i18n';
 
 const DOC_STORAGE_KEY = 'akchadas_budget_doc_v2';
 const SYNC_STORAGE_KEY = 'akchadas_sync_settings_v2';
+
+const DARK_THEMES = new Set<ThemeMode>(['obsidian', 'midnight', 'amoled']);
+const THEME_META_COLOR: Record<ThemeMode, string> = {
+  obsidian: '#090B0F',
+  midnight: '#0A1020',
+  amoled: '#000000',
+  paper: '#F5F7FA',
+  sand: '#F6F2E9',
+};
+
+export function normalizeTheme(raw: unknown): ThemeMode {
+  if (raw === 'dark') return 'obsidian';
+  if (raw === 'light') return 'paper';
+  if (raw === 'obsidian' || raw === 'midnight' || raw === 'amoled' || raw === 'paper' || raw === 'sand') {
+    return raw;
+  }
+  return 'obsidian';
+}
+
+export function normalizeAccent(raw: unknown): AccentColor {
+  if (
+    raw === 'emerald' ||
+    raw === 'blue' ||
+    raw === 'violet' ||
+    raw === 'amber' ||
+    raw === 'rose' ||
+    raw === 'cyan' ||
+    raw === 'mono'
+  ) {
+    return raw;
+  }
+  return 'emerald';
+}
 
 function advanceDueDate(isoDate: string, freq: RecurrenceFrequency): string {
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -73,13 +109,18 @@ interface BudgetContextValue {
   setSelectedMonth: (ym: string) => void;
   t: Translations;
   lang: Language;
+  theme: ThemeMode;
+  accentColor: AccentColor;
+  isDarkTheme: boolean;
   wifiStatus: WifiServerStatus;
   isSyncing: boolean;
+  isUpdatingRates: boolean;
   toast: { id: string; text: string; tone: 'success' | 'error' | 'info' } | null;
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
 
   // CRUD
   upsertTransaction: (tx: Omit<Transaction, 'id' | 'updatedAt'> & { id?: string }) => Transaction;
+  addTransactionsBatch: (txs: (Omit<Transaction, 'id' | 'updatedAt'> & { id?: string })[]) => number;
   deleteTransaction: (id: string) => void;
   findTransactionByReceiptId: (receiptId: string) => Transaction | undefined;
   upsertAccount: (acc: Omit<Account, 'id' | 'updatedAt'> & { id?: string }) => Account;
@@ -100,12 +141,13 @@ interface BudgetContextValue {
   deleteDebt: (id: string) => void;
   recordDebtPayment: (debtId: string, amount: number) => void;
   updatePreferences: (patch: Partial<BudgetPreferences>) => void;
+  refreshExchangeRates: () => Promise<boolean>;
 
   // Sync & Backup
   updateSyncSettings: (updater: (prev: LocalSyncSettings) => LocalSyncSettings) => void;
   addSyncLog: (channel: SyncLogEntry['channel'], status: SyncLogEntry['status'], message: string) => void;
   clearSyncLogs: () => void;
-  runGitSync: () => Promise<boolean>;
+  runGitSync: (opts?: { silent?: boolean }) => Promise<boolean>;
   runWifiPeerSync: (overrideUrl?: string, overrideToken?: string) => Promise<boolean>;
   toggleWifiServer: () => Promise<void>;
   mergeIncomingDocument: (remote: BudgetDocument, sourceLabel: string) => { added: number; updated: number };
@@ -114,13 +156,24 @@ interface BudgetContextValue {
 
 const BudgetContext = createContext<BudgetContextValue | null>(null);
 
+function normalizeDocPrefs(doc: BudgetDocument): BudgetDocument {
+  return {
+    ...doc,
+    preferences: {
+      ...doc.preferences,
+      theme: normalizeTheme(doc.preferences?.theme),
+      accentColor: normalizeAccent(doc.preferences?.accentColor),
+    },
+  };
+}
+
 function loadInitialDoc(): BudgetDocument {
   try {
     const raw = localStorage.getItem(DOC_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as BudgetDocument;
       if (parsed && Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
-        return parsed;
+        return normalizeDocPrefs(parsed);
       }
     }
   } catch {
@@ -155,12 +208,24 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     token: '',
   });
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isUpdatingRates, setIsUpdatingRates] = useState(false);
   const [toast, setToast] = useState<BudgetContextValue['toast']>(null);
   const hydratedRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
   const docRef = useRef(doc);
   docRef.current = doc;
   const syncRef = useRef(syncSettings);
   syncRef.current = syncSettings;
+  const isSyncingRef = useRef(false);
+  const pendingAutoSyncRef = useRef(false);
+  const skipNextDocAutoSyncRef = useRef(false);
+  const lastAutoPullAtRef = useRef(0);
+  const lastGitCredsKeyRef = useRef('');
+  const initialAutoSyncedRef = useRef(false);
+
+  const theme = normalizeTheme(doc.preferences.theme);
+  const accentColor = normalizeAccent(doc.preferences.accentColor);
+  const isDarkTheme = DARK_THEMES.has(theme);
 
   const showToast = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = uid('toast');
@@ -187,8 +252,9 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (docRes.ok) {
             const remote = await docRes.json();
             if (remote && Array.isArray(remote.accounts) && Array.isArray(remote.transactions)) {
-              setDoc(remote);
-              localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify(remote));
+              const norm = normalizeDocPrefs(remote);
+              setDoc(norm);
+              localStorage.setItem(DOC_STORAGE_KEY, JSON.stringify(norm));
             }
           }
           if (syncRes.ok) {
@@ -204,6 +270,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       hydratedRef.current = true;
+      setHydrated(true);
       try {
         const st = await getWifiServerStatus();
         if (active) setWifiStatus(st);
@@ -216,15 +283,21 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, []);
 
+  // Apply theme preset, accent palette, dark class & meta theme-color
   useEffect(() => {
     const root = document.documentElement;
-    if (doc.preferences.theme === 'dark') {
+    root.dataset.theme = theme;
+    root.dataset.accent = accentColor;
+    if (isDarkTheme) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
     root.lang = doc.preferences.language;
-  }, [doc.preferences.theme, doc.preferences.language]);
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEME_META_COLOR[theme]);
+  }, [theme, accentColor, isDarkTheme, doc.preferences.language]);
 
   useEffect(() => {
     try {
@@ -257,7 +330,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const timer = setInterval(async () => {
       const merged = await pollIncomingWifiMerge(docRef.current, syncRef.current.deviceId);
       if (merged) {
-        setDoc(merged);
+        setDoc(normalizeDocPrefs(merged));
         showToast(
           docRef.current.preferences.language === 'ru'
             ? 'Получены данные по Wi-Fi'
@@ -312,6 +385,25 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       });
       return full;
+    },
+    [updateDoc]
+  );
+
+  const addTransactionsBatch = useCallback(
+    (txs: (Omit<Transaction, 'id' | 'updatedAt'> & { id?: string })[]): number => {
+      if (txs.length === 0) return 0;
+      const now = Date.now();
+      const built: Transaction[] = txs.map((tx, idx) => ({
+        ...tx,
+        id: tx.id || `${uid('tx')}_${idx}`,
+        updatedAt: now + idx,
+        deleted: false,
+      }));
+      updateDoc((prev) => ({
+        ...prev,
+        transactions: [...built, ...prev.transactions],
+      }));
+      return built.length;
     },
     [updateDoc]
   );
@@ -669,6 +761,42 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [updateDoc]
   );
 
+  const refreshExchangeRates = useCallback(async (): Promise<boolean> => {
+    setIsUpdatingRates(true);
+    try {
+      const base = docRef.current.preferences.baseCurrency;
+      const codes = Object.keys(CURRENCIES);
+      const res = await fetchLiveExchangeRates(base, codes);
+      updateDoc((prev) => ({
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          exchangeRates: { ...prev.preferences.exchangeRates, ...res.rates },
+          ratesUpdatedAt: res.timestamp,
+          updatedAt: res.timestamp,
+        },
+      }));
+      showToast(
+        docRef.current.preferences.language === 'ru'
+          ? `Курсы обновлены (${res.source})`
+          : `Rates updated (${res.source})`,
+        'success'
+      );
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(
+        docRef.current.preferences.language === 'ru'
+          ? `Не удалось обновить курсы: ${msg}`
+          : `Failed to update rates: ${msg}`,
+        'error'
+      );
+      return false;
+    } finally {
+      setIsUpdatingRates(false);
+    }
+  }, [updateDoc, showToast]);
+
   const updateSyncSettings = useCallback((updater: (prev: LocalSyncSettings) => LocalSyncSettings) => {
     setSyncSettings((prev) => updater(prev));
   }, []);
@@ -676,36 +804,120 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const mergeIncomingDocument = useCallback(
     (remote: BudgetDocument, sourceLabel: string) => {
       const res = mergeBudgetDocuments(docRef.current, remote, syncRef.current.deviceId);
-      setDoc(res.document);
+      setDoc(normalizeDocPrefs(res.document));
       addSyncLog('file', 'success', `${sourceLabel}: +${res.addedCount} new, ${res.updatedCount} updated`);
       return { added: res.addedCount, updated: res.updatedCount };
     },
     [addSyncLog]
   );
 
-  const runGitSync = useCallback(async (): Promise<boolean> => {
-    setIsSyncing(true);
-    try {
-      const res = await syncWithGit(docRef.current, syncRef.current.git, syncRef.current.deviceId);
-      setDoc(res.document);
-      setSyncSettings((prev) => ({ ...prev, lastGitSyncAt: Date.now() }));
-      addSyncLog('git', 'success', res.message);
-      showToast(
-        docRef.current.preferences.language === 'ru'
-          ? `Git синхронизирован (+${res.addedCount} новых, ${res.updatedCount} обн.)`
-          : `Git synced (+${res.addedCount} new, ${res.updatedCount} updated)`,
-        'success'
-      );
-      return true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      addSyncLog('git', 'error', msg);
-      showToast(`Git error: ${msg}`, 'error');
-      return false;
-    } finally {
-      setIsSyncing(false);
+  const runGitSync = useCallback(
+    async (opts?: { silent?: boolean }): Promise<boolean> => {
+      if (isSyncingRef.current) return false;
+      const cfg = syncRef.current.git;
+      if (!cfg.repoUrl?.trim() || !cfg.token?.trim()) return false;
+
+      isSyncingRef.current = true;
+      lastAutoPullAtRef.current = Date.now();
+      setIsSyncing(true);
+      try {
+        const res = await syncWithGit(docRef.current, cfg, syncRef.current.deviceId);
+        skipNextDocAutoSyncRef.current = true;
+        setDoc(normalizeDocPrefs(res.document));
+        setSyncSettings((prev) => ({ ...prev, lastGitSyncAt: Date.now() }));
+        addSyncLog('git', 'success', res.message);
+        if (!opts?.silent || res.addedCount > 0 || res.updatedCount > 0) {
+          showToast(
+            docRef.current.preferences.language === 'ru'
+              ? `Git синхронизирован (+${res.addedCount} новых, ${res.updatedCount} обн.)`
+              : `Git synced (+${res.addedCount} new, ${res.updatedCount} updated)`,
+            'success'
+          );
+        }
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        addSyncLog('git', 'error', msg);
+        showToast(`Git error: ${msg}`, 'error');
+        return false;
+      } finally {
+        isSyncingRef.current = false;
+        setIsSyncing(false);
+        if (pendingAutoSyncRef.current) {
+          pendingAutoSyncRef.current = false;
+          setTimeout(() => {
+            const c = syncRef.current.git;
+            if (c.repoUrl?.trim() && c.token?.trim() && c.autoSyncOnChange !== false) {
+              runGitSync({ silent: true });
+            }
+          }, 1500);
+        }
+      }
+    },
+    [addSyncLog, showToast]
+  );
+
+  // Automatic Git Sync triggers whenever Git repo + token are configured
+  const gitAutoEnabled =
+    Boolean(syncSettings.git.repoUrl?.trim() && syncSettings.git.token?.trim()) &&
+    syncSettings.git.autoSyncOnChange !== false;
+  const gitCredsKey = `${syncSettings.git.repoUrl?.trim() || ''}|${syncSettings.git.token?.trim() || ''}|${syncSettings.git.branch?.trim() || 'main'}`;
+
+  // 1. Auto-sync once on initial hydration
+  useEffect(() => {
+    if (!hydrated || !gitAutoEnabled || initialAutoSyncedRef.current) return;
+    initialAutoSyncedRef.current = true;
+    lastGitCredsKeyRef.current = gitCredsKey;
+    runGitSync({ silent: true });
+  }, [hydrated, gitAutoEnabled, gitCredsKey, runGitSync]);
+
+  // 2. Auto-sync when Git credentials are added or updated (e.g. typed or imported via QR)
+  useEffect(() => {
+    if (!hydrated || !gitAutoEnabled) return;
+    if (lastGitCredsKeyRef.current === gitCredsKey) return;
+    lastGitCredsKeyRef.current = gitCredsKey;
+    const timer = setTimeout(() => {
+      runGitSync({ silent: true });
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [hydrated, gitAutoEnabled, gitCredsKey, runGitSync]);
+
+  // 3. Auto-sync on local document changes (debounced 4s)
+  useEffect(() => {
+    if (!hydrated || !gitAutoEnabled) return;
+    if (skipNextDocAutoSyncRef.current) {
+      skipNextDocAutoSyncRef.current = false;
+      return;
     }
-  }, [addSyncLog, showToast]);
+    const timer = setTimeout(() => {
+      if (isSyncingRef.current) {
+        pendingAutoSyncRef.current = true;
+      } else {
+        runGitSync({ silent: true });
+      }
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [hydrated, gitAutoEnabled, doc.lastModifiedAt, runGitSync]);
+
+  // 4. Auto-sync when app resumes / tab becomes visible & 5. periodic check every 3 minutes
+  useEffect(() => {
+    if (!hydrated || !gitAutoEnabled) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastAutoPullAtRef.current > 30_000) {
+        runGitSync({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        runGitSync({ silent: true });
+      }
+    }, 180_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(interval);
+    };
+  }, [hydrated, gitAutoEnabled, runGitSync]);
 
   const runWifiPeerSync = useCallback(
     async (overrideUrl?: string, overrideToken?: string): Promise<boolean> => {
@@ -714,7 +926,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const url = overrideUrl ?? syncRef.current.wifi.peerUrl;
         const token = overrideToken ?? syncRef.current.wifi.peerToken;
         const res = await syncWithWifiPeer(docRef.current, url, token, syncRef.current.deviceId);
-        setDoc(res.document);
+        setDoc(normalizeDocPrefs(res.document));
         setSyncSettings((prev) => ({ ...prev, lastWifiSyncAt: Date.now() }));
         addSyncLog('wifi', 'success', `Wi-Fi merged with ${url} (+${res.addedCount} new, ${res.updatedCount} updated)`);
         showToast(
@@ -765,10 +977,13 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [wifiStatus.running, addSyncLog, showToast]);
 
   const clearAllData = useCallback(() => {
-    const fresh = createEmptyDocument(docRef.current.preferences.language, docRef.current.preferences.baseCurrency);
+    const cur = docRef.current.preferences;
+    const fresh = createEmptyDocument(cur.language, cur.baseCurrency);
+    fresh.preferences.theme = normalizeTheme(cur.theme);
+    fresh.preferences.accentColor = normalizeAccent(cur.accentColor);
     setDoc(fresh);
     showToast(
-      docRef.current.preferences.language === 'ru' ? 'Все данные очищены' : 'All data cleared',
+      cur.language === 'ru' ? 'Все данные очищены' : 'All data cleared',
       'info'
     );
   }, [showToast]);
@@ -784,11 +999,16 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSelectedMonth,
     t,
     lang,
+    theme,
+    accentColor,
+    isDarkTheme,
     wifiStatus,
     isSyncing,
+    isUpdatingRates,
     toast,
     showToast,
     upsertTransaction,
+    addTransactionsBatch,
     deleteTransaction,
     findTransactionByReceiptId,
     upsertAccount,
@@ -809,6 +1029,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     deleteDebt,
     recordDebtPayment,
     updatePreferences,
+    refreshExchangeRates,
     updateSyncSettings,
     addSyncLog,
     clearSyncLogs,

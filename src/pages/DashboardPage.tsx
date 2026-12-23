@@ -48,9 +48,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenReceipt,
   onQuickAdd,
 }) => {
-  const { doc, selectedMonth, t, lang } = useBudget();
+  const { doc, selectedMonth, t, lang, isDarkTheme } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
-  const isDark = doc.preferences.theme === 'dark';
+  const isDark = isDarkTheme;
 
   const netWorth = useMemo(() => computeNetWorth(doc), [doc]);
   const monthTotals = useMemo(() => computeMonthTotals(doc, selectedMonth), [doc, selectedMonth]);
@@ -122,7 +122,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       {/* Liquid Glass Obsidian-Emerald Balance Hero */}
       <div className="ak-hero-glass rounded-[28px] p-5 sm:p-7 text-white relative overflow-hidden min-w-0">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] uppercase tracking-widest font-bold text-emerald-300/90 flex items-center gap-1.5">
+          <span className="text-[11px] uppercase tracking-widest font-bold text-brand-300 flex items-center gap-1.5">
             <Wallet className="w-3.5 h-3.5" />
             {heroLabel}
           </span>
@@ -200,9 +200,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
         <button
           onClick={() => onNavigate('accounts')}
-          className="ak-card rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 hover:border-emerald-500/40 active:scale-[0.97] transition-all cursor-pointer"
+          className="ak-card rounded-2xl py-3 px-2 flex flex-col items-center gap-1.5 hover:border-brand-500/40 active:scale-[0.97] transition-all cursor-pointer"
         >
-          <span className="w-9 h-9 rounded-xl bg-slate-200/80 dark:bg-[#1E2636] text-slate-700 dark:text-slate-200 flex items-center justify-center">
+          <span className="w-9 h-9 rounded-xl ak-surface-alt text-brand-500 flex items-center justify-center">
             <CreditCard className="w-4 h-4" />
           </span>
           <span className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-full">
@@ -220,7 +220,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <button
                 key={acc.id}
                 onClick={() => onNavigate('accounts')}
-                className="ak-card rounded-2xl p-3.5 min-w-[162px] shrink-0 text-left hover:border-emerald-500/40 transition-colors cursor-pointer relative overflow-hidden"
+                className="ak-card rounded-2xl p-3.5 min-w-[162px] shrink-0 text-left hover:border-brand-500/40 transition-colors cursor-pointer relative overflow-hidden"
               >
                 <div className="h-1 absolute top-0 inset-x-0" style={{ backgroundColor: acc.color }} />
                 <div className="flex items-center gap-2 pt-0.5">
@@ -244,7 +244,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           })}
           <button
             onClick={() => onNavigate('accounts')}
-            className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 px-4 min-w-[110px] shrink-0 flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+            className="rounded-2xl border border-dashed border-slate-300 dark:border-white/15 px-4 min-w-[110px] shrink-0 flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:border-brand-500 hover:text-brand-500 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span className="text-[11px] font-bold">{t.common.add}</span>
@@ -400,7 +400,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <h3 className="font-bold text-sm text-slate-900 dark:text-[#F4F6FA]">{t.dashboard.recentTransactions}</h3>
           <button
             onClick={() => onNavigate('transactions')}
-            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
+            className="text-xs font-bold text-brand-500 hover:underline flex items-center gap-1 cursor-pointer"
           >
             {t.dashboard.viewAll} <ArrowRight className="w-3.5 h-3.5" />
           </button>

@@ -10,10 +10,11 @@ import { BudgetPage } from './pages/BudgetPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ShareReceiptNative } from './engine/sync/platform';
-import type { ActiveTab, SharedReceiptPayload, Transaction, TransactionType } from './types/budget';
+import type { AccountsSubTab, ActiveTab, SharedReceiptPayload, Transaction, TransactionType } from './types/budget';
 
 const AppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [accountsSubTab, setAccountsSubTab] = useState<AccountsSubTab>('accounts');
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [defaultTxType, setDefaultTxType] = useState<TransactionType>('expense');
@@ -110,8 +111,21 @@ const AppContent: React.FC = () => {
         />
       )}
       {activeTab === 'budget' && <BudgetPage />}
-      {activeTab === 'accounts' && <AccountsPage onQuickTransfer={() => openNewTx('transfer')} />}
-      {activeTab === 'settings' && <SettingsPage />}
+      {activeTab === 'accounts' && (
+        <AccountsPage
+          onQuickTransfer={() => openNewTx('transfer')}
+          initialSubTab={accountsSubTab}
+          onSubTabChange={setAccountsSubTab}
+        />
+      )}
+      {activeTab === 'settings' && (
+        <SettingsPage
+          onOpenGoalsDebts={(sub) => {
+            setAccountsSubTab(sub);
+            setActiveTab('accounts');
+          }}
+        />
+      )}
 
       <TransactionModal
         open={txModalOpen}

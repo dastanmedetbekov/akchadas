@@ -44,7 +44,7 @@ export const SelectPicker: React.FC<SelectPickerProps> = ({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`w-full flex items-center justify-between gap-2 rounded-xl bg-slate-100 dark:bg-[#181E28] hover:bg-slate-200/75 dark:hover:bg-[#1F2735] text-slate-900 dark:text-[#F4F6FA] border border-slate-200 dark:border-white/10 transition-colors cursor-pointer ${
+        className={`w-full flex items-center justify-between gap-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] hover:border-brand-500/40 transition-colors cursor-pointer ${
           compact ? 'px-3 py-2 text-xs' : 'px-3.5 py-2.5 text-sm'
         }`}
       >
@@ -62,15 +62,15 @@ export const SelectPicker: React.FC<SelectPickerProps> = ({
             </span>
           )}
           {selected?.badge && !selected.icon && (
-            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#11151C] border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-800 dark:text-slate-200 shrink-0">
+            <span className="px-2 py-0.5 rounded-md ak-surface border border-[var(--ak-border)] text-[11px] font-bold shrink-0">
               {selected.badge}
             </span>
           )}
-          <span className="font-semibold truncate text-slate-900 dark:text-[#F4F6FA]">
+          <span className="font-semibold truncate">
             {selected ? selected.title : placeholder}
           </span>
         </div>
-        <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+        <ChevronDown className="w-4 h-4 opacity-60 shrink-0" />
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} title={label || placeholder} maxWidth="max-w-md" compactHeader>
@@ -87,8 +87,8 @@ export const SelectPicker: React.FC<SelectPickerProps> = ({
                 }}
                 className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl border text-left transition-all cursor-pointer ${
                   active
-                    ? 'border-emerald-500 bg-emerald-500/12 dark:bg-emerald-500/15'
-                    : 'border-slate-200/80 dark:border-white/[0.06] bg-slate-50 dark:bg-[#181E28] hover:border-slate-300 dark:hover:border-white/15'
+                    ? 'border-brand-500 bg-brand-500/12'
+                    : 'border-[var(--ak-border)] ak-surface-alt hover:border-brand-500/40'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -105,23 +105,23 @@ export const SelectPicker: React.FC<SelectPickerProps> = ({
                     </span>
                   )}
                   {opt.badge && (
-                    <span className="min-w-[46px] text-center px-2 py-1 rounded-lg bg-white dark:bg-[#11151C] border border-slate-200 dark:border-white/10 text-xs font-extrabold text-slate-900 dark:text-[#F4F6FA] shrink-0">
+                    <span className="min-w-[46px] text-center px-2 py-1 rounded-lg ak-surface border border-[var(--ak-border)] text-xs font-extrabold shrink-0">
                       {opt.badge}
                     </span>
                   )}
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 dark:text-[#F4F6FA] truncate">
+                    <div className="text-sm font-semibold truncate">
                       {opt.title}
                     </div>
                     {opt.subtitle && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <div className="text-xs opacity-65 truncate">
                         {opt.subtitle}
                       </div>
                     )}
                   </div>
                 </div>
                 {active && (
-                  <span className="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-brand-500 text-on-brand flex items-center justify-center shrink-0">
                     <Check className="w-3.5 h-3.5" />
                   </span>
                 )}
