@@ -52,13 +52,13 @@ npx cap sync android
 echo "[4/6] Generating glass Som launcher icons for Android..."
 python3 "$PROJECT_DIR/scripts/generate-android-icons.py"
 
-echo "[5/6] Installing native Android plugins & Share-to-App intent filters..."
+echo "[5/6] Installing native Android plugins, widget resources & Share-to-App intent filters..."
 JAVA_PKG_DIR="$PROJECT_DIR/android/app/src/main/java/com/akchadas/budget"
 mkdir -p "$JAVA_PKG_DIR"
-cp "$PROJECT_DIR/android-native/NativeHttpPlugin.java" "$JAVA_PKG_DIR/"
-cp "$PROJECT_DIR/android-native/WifiSyncPlugin.java" "$JAVA_PKG_DIR/"
-cp "$PROJECT_DIR/android-native/ShareReceiptPlugin.java" "$JAVA_PKG_DIR/"
-cp "$PROJECT_DIR/android-native/MainActivity.java" "$JAVA_PKG_DIR/"
+cp "$PROJECT_DIR/android-native/"*.java "$JAVA_PKG_DIR/"
+if [[ -d "$PROJECT_DIR/android-native/res" ]]; then
+  cp -r "$PROJECT_DIR/android-native/res/"* "$PROJECT_DIR/android/app/src/main/res/"
+fi
 
 MANIFEST="$PROJECT_DIR/android/app/src/main/AndroidManifest.xml"
 python3 - "$MANIFEST" <<'PYEOF'
@@ -73,6 +73,7 @@ perms = [
     '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
     '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
     '<uses-permission android:name="android.permission.CAMERA" />',
+    '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
     '<uses-feature android:name="android.hardware.camera" android:required="false" />',
 ]
 for perm in perms:
@@ -107,6 +108,23 @@ share_filters = """            <intent-filter>
 
 if 'android.intent.action.SEND' not in txt:
     txt = txt.replace("</activity>", f"{share_filters}\n        </activity>", 1)
+
+receivers = """        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".AkchadasWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_akchadas_info" />
+        </receiver>"""
+
+if 'AkchadasWidgetProvider' not in txt:
+    txt = txt.replace("</application>", f"{receivers}\n    </application>", 1)
 
 p.write_text(txt, encoding="utf-8")
 PYEOF

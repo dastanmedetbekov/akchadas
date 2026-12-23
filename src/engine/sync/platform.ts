@@ -46,15 +46,43 @@ export interface ShareReceiptPlugin {
     base64?: string;
     text?: string;
   }>;
+  consumePendingWidgetAction?(): Promise<{ hasAction: boolean; action?: string }>;
   addListener(
     eventName: 'receiptReady',
     listenerFunc: (data: SharedReceiptPayload) => void
   ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'widgetAction',
+    listenerFunc: (data: { action: string }) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+export interface ReminderItem {
+  id: number;
+  title: string;
+  body: string;
+  triggerAtMs: number;
+}
+
+export interface ReminderPlugin {
+  syncReminders(options: { items: ReminderItem[] }): Promise<{ scheduled: number }>;
+  clearReminders(): Promise<{ ok: boolean }>;
+}
+
+export interface AppLockPlugin {
+  authenticateDevice(options: { title: string; subtitle?: string }): Promise<{ ok: boolean; error?: string }>;
+}
+
+export interface WidgetBridgePlugin {
+  updateWidget(options: { balanceText: string; incomeText: string; expenseText: string; hideBalances: boolean }): Promise<{ ok: boolean }>;
 }
 
 export const NativeHttp = registerPlugin<NativeHttpPlugin>('NativeHttp');
 export const WifiSyncNative = registerPlugin<WifiSyncPlugin>('WifiSync');
 export const ShareReceiptNative = registerPlugin<ShareReceiptPlugin>('ShareReceipt');
+export const ReminderNative = registerPlugin<ReminderPlugin>('Reminder');
+export const AppLockNative = registerPlugin<AppLockPlugin>('AppLock');
+export const WidgetBridgeNative = registerPlugin<WidgetBridgePlugin>('WidgetBridge');
 
 declare global {
   interface Window {

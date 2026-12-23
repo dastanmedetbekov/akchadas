@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @CapacitorPlugin(name = "ShareReceipt")
 public class ShareReceiptPlugin extends Plugin {
     private static final ConcurrentLinkedQueue<JSObject> PENDING = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<String> PENDING_WIDGET_ACTIONS = new ConcurrentLinkedQueue<>();
     private static volatile ShareReceiptPlugin instance;
 
     @Override
@@ -55,6 +56,33 @@ public class ShareReceiptPlugin extends Plugin {
             JSObject res = new JSObject();
             res.put("hasPending", false);
             call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void consumePendingWidgetAction(PluginCall call) {
+        String action = PENDING_WIDGET_ACTIONS.poll();
+        JSObject res = new JSObject();
+        if (action != null && !action.isEmpty()) {
+            res.put("hasAction", true);
+            res.put("action", action);
+        } else {
+            res.put("hasAction", false);
+        }
+        call.resolve(res);
+    }
+
+    public static void handleWidgetIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getStringExtra(AkchadasWidgetProvider.EXTRA_ACTION);
+        if (action == null || action.isEmpty()) return;
+        intent.removeExtra(AkchadasWidgetProvider.EXTRA_ACTION);
+        PENDING_WIDGET_ACTIONS.add(action);
+        ShareReceiptPlugin inst = instance;
+        if (inst != null) {
+            JSObject payload = new JSObject();
+            payload.put("action", action);
+            inst.notifyListeners("widgetAction", payload, true);
         }
     }
 

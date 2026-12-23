@@ -51,6 +51,7 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
     lang,
     upsertTransaction,
     addTransactionsBatch,
+    learnMerchantRules,
     deleteTransaction,
     findTransactionByReceiptId,
     upsertAccount,
@@ -67,6 +68,7 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
   // Statement interactive selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [rowCategories, setRowCategories] = useState<Record<string, string>>({});
+  const [initialRowCategories, setInitialRowCategories] = useState<Record<string, string>>({});
   const [stmtFilter, setStmtFilter] = useState<'all' | 'new' | 'expense' | 'income'>('all');
   const [stmtAccountId, setStmtAccountId] = useState('');
   const [syncBalanceWithStmt, setSyncBalanceWithStmt] = useState(true);
@@ -110,16 +112,16 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
         if (!dup) nextSelected.add(tx.receiptId);
 
         const defaultForType =
-          tx.suggestedCategoryId && catMap.has(tx.suggestedCategoryId)
-            ? tx.suggestedCategoryId
-            : suggestCategory(tx.description, tx.type, categories)?.id ||
-              categories.find((c) => c.type === tx.type)?.id ||
-              '';
+          suggestCategory(tx.description, tx.type, categories, doc.preferences.merchantRules)?.id ||
+          (tx.suggestedCategoryId && catMap.has(tx.suggestedCategoryId) ? tx.suggestedCategoryId : undefined) ||
+          categories.find((c) => c.type === tx.type)?.id ||
+          '';
         nextCats[tx.receiptId] = defaultForType;
       }
 
       setSelectedIds(nextSelected);
       setRowCategories(nextCats);
+      setInitialRowCategories(nextCats);
       setState('statement');
       return;
     }
@@ -144,7 +146,12 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
 
     const matchedAcc = matchAccountForBank(result.bankName);
     const suggestedCat =
-      suggestCategory(`${result.description} ${result.bankName} ${result.rawText.slice(0, 120)}`, 'expense', categories) ||
+      suggestCategory(
+        `${result.description} ${result.bankName} ${result.rawText.slice(0, 120)}`,
+        'expense',
+        categories,
+        doc.preferences.merchantRules
+      ) ||
       categories.find((c) => c.id === 'cat_transfers') ||
       categories.find((c) => c.type === 'expense');
 
@@ -337,6 +344,12 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
     }));
 
     const added = addTransactionsBatch(batch);
+
+    // Learn merchant -> category rules from any row where user manually changed category
+    const changedPairs = chosen
+      .filter((tx) => rowCategories[tx.receiptId] && rowCategories[tx.receiptId] !== initialRowCategories[tx.receiptId])
+      .map((tx) => ({ description: tx.description, categoryId: rowCategories[tx.receiptId] }));
+    if (changedPairs.length > 0) learnMerchantRules(changedPairs);
 
     if (syncBalanceWithStmt && statement.closingBalance !== undefined && stmtAccountId) {
       const targetAcc = accounts.find((a) => a.id === stmtAccountId);

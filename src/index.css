@@ -249,6 +249,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+html[data-privacy="1"] .ak-money {
+  filter: blur(8px);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: filter 150ms ease;
+}
+
 .ak-surface {
   background-color: var(--ak-surface);
 }

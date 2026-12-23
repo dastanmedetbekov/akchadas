@@ -9,6 +9,7 @@ import type {
   DebtItem,
   Language,
   LocalSyncSettings,
+  QuickTemplate,
   RecurrenceFrequency,
   RecurringRule,
   SavedQrCode,
@@ -24,12 +25,14 @@ import {
   uid,
 } from './defaultData';
 import { mergeBudgetDocuments } from './mergeEngine';
-import { compute3MonthCategoryAverages, activeItems } from '../engine/smartAnalytics';
+import { compute3MonthCategoryAverages, computeMonthTotals, computeNetWorth, activeItems, normalizeMerchantKey } from '../engine/smartAnalytics';
 import { fetchLiveExchangeRates } from '../engine/exchangeRates';
 import {
   detectPlatform,
   getDesktopApiBase,
   probeDesktopBackend,
+  ReminderNative,
+  WidgetBridgeNative,
   type RuntimePlatform,
   type WifiServerStatus,
 } from '../engine/sync/platform';
@@ -42,7 +45,7 @@ import {
   stopWifiServer,
   syncWithWifiPeer,
 } from '../engine/sync/wifiSync';
-import { CURRENCIES, currentMonthKey, getTranslations, shiftMonth, todayIso, type Translations } from '../i18n';
+import { CURRENCIES, currentMonthKey, formatMoney, getTranslations, shiftMonth, todayIso, type Translations } from '../i18n';
 
 const DOC_STORAGE_KEY = 'akchadas_budget_doc_v2';
 const SYNC_STORAGE_KEY = 'akchadas_sync_settings_v2';
@@ -123,6 +126,9 @@ interface BudgetContextValue {
   // CRUD
   upsertTransaction: (tx: Omit<Transaction, 'id' | 'updatedAt'> & { id?: string }) => Transaction;
   addTransactionsBatch: (txs: (Omit<Transaction, 'id' | 'updatedAt'> & { id?: string })[]) => number;
+  bulkUpdateTransactions: (ids: string[], patch: Partial<Pick<Transaction, 'categoryId' | 'accountId'>>) => number;
+  bulkDeleteTransactions: (ids: string[]) => number;
+  learnMerchantRules: (pairs: { description: string; categoryId: string }[]) => void;
   deleteTransaction: (id: string) => void;
   findTransactionByReceiptId: (receiptId: string) => Transaction | undefined;
   upsertAccount: (acc: Omit<Account, 'id' | 'updatedAt'> & { id?: string }) => Account;
@@ -141,9 +147,11 @@ interface BudgetContextValue {
   contributeToGoal: (goalId: string, amount: number, fromAccountId?: string) => void;
   upsertDebt: (debt: Omit<DebtItem, 'id' | 'updatedAt'> & { id?: string }) => void;
   deleteDebt: (id: string) => void;
-  recordDebtPayment: (debtId: string, amount: number) => void;
+  recordDebtPayment: (debtId: string, amount: number, accountId?: string) => void;
   upsertSavedQr: (qr: Omit<SavedQrCode, 'id' | 'updatedAt'> & { id?: string }) => SavedQrCode;
   deleteSavedQr: (id: string) => void;
+  upsertQuickTemplate: (tpl: Omit<QuickTemplate, 'id' | 'updatedAt'> & { id?: string }) => QuickTemplate;
+  deleteQuickTemplate: (id: string) => void;
   updatePreferences: (patch: Partial<BudgetPreferences>) => void;
   refreshExchangeRates: () => Promise<boolean>;
 
@@ -172,10 +180,12 @@ function normalizeDocPrefs(doc: BudgetDocument): BudgetDocument {
     ...doc,
     categories,
     savedQrs: Array.isArray(doc.savedQrs) ? doc.savedQrs : [],
+    quickTemplates: Array.isArray(doc.quickTemplates) ? doc.quickTemplates : [],
     preferences: {
       ...doc.preferences,
       theme: normalizeTheme(doc.preferences?.theme),
       accentColor: normalizeAccent(doc.preferences?.accentColor),
+      merchantRules: doc.preferences?.merchantRules || {},
     },
   };
 }
@@ -301,6 +311,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const root = document.documentElement;
     root.dataset.theme = theme;
     root.dataset.accent = accentColor;
+    root.dataset.privacy = doc.preferences.hideBalances ? '1' : '0';
     if (isDarkTheme) {
       root.classList.add('dark');
     } else {
@@ -310,7 +321,66 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_META_COLOR[theme]);
-  }, [theme, accentColor, isDarkTheme, doc.preferences.language]);
+  }, [theme, accentColor, isDarkTheme, doc.preferences.language, doc.preferences.hideBalances]);
+
+  // Keep Android home-screen widget & local payment reminders in sync
+  useEffect(() => {
+    if (platform !== 'android' || !hydrated) return;
+    const baseCur = doc.preferences.baseCurrency;
+    const curLang = doc.preferences.language;
+    const nw = computeNetWorth(doc);
+    const mt = computeMonthTotals(doc, currentMonthKey());
+    const heroAmt = nw.accountCount > 0 ? nw.netWorth : mt.net;
+
+    WidgetBridgeNative.updateWidget({
+      balanceText: formatMoney(heroAmt, baseCur, curLang),
+      incomeText: `+${formatMoney(mt.income, baseCur, curLang, { compact: true })}`,
+      expenseText: `−${formatMoney(mt.expense, baseCur, curLang, { compact: true })}`,
+      hideBalances: Boolean(doc.preferences.hideBalances),
+    }).catch(() => {});
+
+    if (doc.preferences.enableReminders === false) {
+      ReminderNative.clearReminders().catch(() => {});
+      return;
+    }
+
+    const now = Date.now();
+    const items: { id: number; title: string; body: string; triggerAtMs: number }[] = [];
+    let nextId = 1001;
+
+    for (const r of activeItems(doc.recurring)) {
+      if (!r.active || !r.nextDueDate) continue;
+      const [y, m, d] = r.nextDueDate.split('-').map(Number);
+      const dueMs = new Date(y, (m || 1) - 1, d || 1, 10, 0, 0).getTime();
+      const remindMs = dueMs - 24 * 60 * 60 * 1000;
+      if (remindMs > now && remindMs < now + 30 * 24 * 60 * 60 * 1000) {
+        items.push({
+          id: nextId++,
+          title: curLang === 'ru' ? `Завтра оплата: ${r.title}` : `Due tomorrow: ${r.title}`,
+          body: formatMoney(r.amount, r.currency, curLang),
+          triggerAtMs: remindMs,
+        });
+      }
+    }
+
+    for (const dItem of activeItems(doc.debts)) {
+      if (dItem.settled || !dItem.dueDate) continue;
+      const [y, m, d] = dItem.dueDate.split('-').map(Number);
+      const dueMs = new Date(y, (m || 1) - 1, d || 1, 10, 0, 0).getTime();
+      const remindMs = dueMs - 24 * 60 * 60 * 1000;
+      if (remindMs > now && remindMs < now + 30 * 24 * 60 * 60 * 1000) {
+        const rem = Math.max(0, dItem.totalAmount - dItem.paidAmount);
+        items.push({
+          id: nextId++,
+          title: curLang === 'ru' ? `Долг: ${dItem.person}` : `Debt due: ${dItem.person}`,
+          body: formatMoney(rem, dItem.currency, curLang),
+          triggerAtMs: remindMs,
+        });
+      }
+    }
+
+    ReminderNative.syncReminders({ items: items.slice(0, 20) }).catch(() => {});
+  }, [platform, hydrated, doc.lastModifiedAt, doc.preferences.hideBalances, doc.preferences.enableReminders, doc.preferences.language, doc.preferences.baseCurrency]);
 
   useEffect(() => {
     try {
@@ -390,14 +460,94 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const full: Transaction = { ...tx, id, updatedAt: now, deleted: false };
       updateDoc((prev) => {
         const exists = prev.transactions.some((x) => x.id === id);
+        let nextPrefs = prev.preferences;
+        if (full.type !== 'transfer' && full.categoryId && full.description.trim().length >= 3) {
+          const key = normalizeMerchantKey(full.description);
+          if (key.length >= 3 && prev.preferences.merchantRules?.[key] !== full.categoryId) {
+            nextPrefs = {
+              ...prev.preferences,
+              merchantRules: { ...(prev.preferences.merchantRules || {}), [key]: full.categoryId },
+              updatedAt: now,
+            };
+          }
+        }
         return {
           ...prev,
+          preferences: nextPrefs,
           transactions: exists
             ? prev.transactions.map((x) => (x.id === id ? full : x))
             : [full, ...prev.transactions],
         };
       });
       return full;
+    },
+    [updateDoc]
+  );
+
+  const learnMerchantRules = useCallback(
+    (pairs: { description: string; categoryId: string }[]) => {
+      if (pairs.length === 0) return;
+      const now = Date.now();
+      updateDoc((prev) => {
+        const nextRules = { ...(prev.preferences.merchantRules || {}) };
+        let changed = false;
+        for (const p of pairs) {
+          if (!p.categoryId || !p.description.trim()) continue;
+          const key = normalizeMerchantKey(p.description);
+          if (key.length >= 3 && nextRules[key] !== p.categoryId) {
+            nextRules[key] = p.categoryId;
+            changed = true;
+          }
+        }
+        if (!changed) return prev;
+        return {
+          ...prev,
+          preferences: { ...prev.preferences, merchantRules: nextRules, updatedAt: now },
+        };
+      });
+    },
+    [updateDoc]
+  );
+
+  const bulkUpdateTransactions = useCallback(
+    (ids: string[], patch: Partial<Pick<Transaction, 'categoryId' | 'accountId'>>): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      const now = Date.now();
+      updateDoc((prev) => {
+        const nextRules = { ...(prev.preferences.merchantRules || {}) };
+        const nextTxs = prev.transactions.map((tx) => {
+          if (!idSet.has(tx.id) || tx.deleted) return tx;
+          const updated = { ...tx, ...patch, updatedAt: now };
+          if (patch.categoryId && tx.type !== 'transfer' && tx.description.trim().length >= 3) {
+            const key = normalizeMerchantKey(tx.description);
+            if (key.length >= 3) nextRules[key] = patch.categoryId;
+          }
+          return updated;
+        });
+        return {
+          ...prev,
+          preferences: { ...prev.preferences, merchantRules: nextRules, updatedAt: now },
+          transactions: nextTxs,
+        };
+      });
+      return ids.length;
+    },
+    [updateDoc]
+  );
+
+  const bulkDeleteTransactions = useCallback(
+    (ids: string[]): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      const now = Date.now();
+      updateDoc((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((tx) =>
+          idSet.has(tx.id) ? { ...tx, deleted: true, updatedAt: now } : tx
+        ),
+      }));
+      return ids.length;
     },
     [updateDoc]
   );
@@ -755,16 +905,73 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const recordDebtPayment = useCallback(
-    (debtId: string, amount: number) => {
+    (debtId: string, amount: number, accountId?: string) => {
       if (amount <= 0) return;
       const now = Date.now();
-      updateDoc((prev) => ({
-        ...prev,
-        debts: prev.debts.map((d) => {
+      updateDoc((prev) => {
+        const target = prev.debts.find((d) => d.id === debtId && !d.deleted);
+        const nextDebts = prev.debts.map((d) => {
           if (d.id !== debtId) return d;
           const nextPaid = Math.min(d.totalAmount, Math.round((d.paidAmount + amount) * 100) / 100);
           return { ...d, paidAmount: nextPaid, settled: nextPaid >= d.totalAmount, updatedAt: now };
-        }),
+        });
+        let nextTxs = prev.transactions;
+        if (target && accountId) {
+          const isOwed = target.direction === 'owed';
+          const isRu = prev.preferences.language === 'ru';
+          const label = isOwed
+            ? isRu
+              ? `Возврат долга: ${target.person}`
+              : `Debt repaid by: ${target.person}`
+            : isRu
+            ? `Оплата долга: ${target.person}`
+            : `Debt payment to: ${target.person}`;
+          const newTx: Transaction = {
+            id: uid('tx'),
+            type: isOwed ? 'income' : 'expense',
+            amount: Math.round(amount * 100) / 100,
+            currency: target.currency,
+            accountId,
+            categoryId: isOwed ? undefined : 'cat_transfers',
+            date: todayIso(),
+            description: label,
+            tags: ['debt'],
+            updatedAt: now,
+          };
+          nextTxs = [newTx, ...prev.transactions];
+        }
+        return { ...prev, debts: nextDebts, transactions: nextTxs };
+      });
+    },
+    [updateDoc]
+  );
+
+  const upsertQuickTemplate = useCallback(
+    (tpl: Omit<QuickTemplate, 'id' | 'updatedAt'> & { id?: string }): QuickTemplate => {
+      const now = Date.now();
+      const id = tpl.id || uid('tpl');
+      const full: QuickTemplate = { ...tpl, id, updatedAt: now, deleted: false };
+      updateDoc((prev) => {
+        const list = Array.isArray(prev.quickTemplates) ? prev.quickTemplates : [];
+        const exists = list.some((x) => x.id === id);
+        return {
+          ...prev,
+          quickTemplates: exists ? list.map((x) => (x.id === id ? full : x)) : [...list, full],
+        };
+      });
+      return full;
+    },
+    [updateDoc]
+  );
+
+  const deleteQuickTemplate = useCallback(
+    (id: string) => {
+      const now = Date.now();
+      updateDoc((prev) => ({
+        ...prev,
+        quickTemplates: (prev.quickTemplates || []).map((x) =>
+          x.id === id ? { ...x, deleted: true, updatedAt: now } : x
+        ),
       }));
     },
     [updateDoc]
@@ -1058,6 +1265,9 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     showToast,
     upsertTransaction,
     addTransactionsBatch,
+    bulkUpdateTransactions,
+    bulkDeleteTransactions,
+    learnMerchantRules,
     deleteTransaction,
     findTransactionByReceiptId,
     upsertAccount,
@@ -1079,6 +1289,8 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     recordDebtPayment,
     upsertSavedQr,
     deleteSavedQr,
+    upsertQuickTemplate,
+    deleteQuickTemplate,
     updatePreferences,
     refreshExchangeRates,
     updateSyncSettings,

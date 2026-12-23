@@ -3,6 +3,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   ListOrdered,
   PieChart,
@@ -30,7 +32,8 @@ export const Layout: React.FC<LayoutProps> = ({
   onOpenReceipt,
   children,
 }) => {
-  const { t, lang, selectedMonth, setSelectedMonth, isSyncing, toast } = useBudget();
+  const { t, lang, doc, updatePreferences, selectedMonth, setSelectedMonth, isSyncing, toast } = useBudget();
+  const hideBalances = Boolean(doc.preferences.hideBalances);
 
   const navItems: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'dashboard', label: t.nav.dashboard, icon: LayoutDashboard },
@@ -153,6 +156,14 @@ export const Layout: React.FC<LayoutProps> = ({
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 </span>
               )}
+              <button
+                onClick={() => updatePreferences({ hideBalances: !hideBalances })}
+                className="inline-flex items-center justify-center p-1.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] hover:border-brand-500/40 cursor-pointer"
+                title={t.settings.hideBalances}
+                aria-label={t.settings.hideBalances}
+              >
+                {hideBalances ? <EyeOff className="w-4 h-4 text-brand-500" /> : <Eye className="w-4 h-4 opacity-75" />}
+              </button>
               <button
                 onClick={onOpenReceipt}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs font-bold hover:border-brand-500/40 cursor-pointer"

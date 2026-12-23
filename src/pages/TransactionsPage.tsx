@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Edit3, Receipt, Search, Trash2, Upload } from 'lucide-react';
+import { Check, CheckSquare, Download, Edit3, FolderKanban, Landmark, Receipt, Search, Trash2, Upload } from 'lucide-react';
 import { IconBadge } from '../components/IconBadge';
+import { Modal } from '../components/Modal';
 import { useBudget } from '../store/useBudgetStore';
 import { activeItems, txAmountInBase } from '../engine/smartAnalytics';
 import { formatMoney, formatShortDate, getCategoryName, todayIso } from '../i18n';
@@ -12,7 +13,17 @@ interface TransactionsPageProps {
 }
 
 export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, onOpenReceipt }) => {
-  const { doc, selectedMonth, t, lang, deleteTransaction, upsertTransaction, showToast } = useBudget();
+  const {
+    doc,
+    selectedMonth,
+    t,
+    lang,
+    deleteTransaction,
+    upsertTransaction,
+    bulkUpdateTransactions,
+    bulkDeleteTransactions,
+    showToast,
+  } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
 
   const [query, setQuery] = useState('');
@@ -20,6 +31,19 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [monthScope, setMonthScope] = useState<'month' | 'all'>('all');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkCatOpen, setBulkCatOpen] = useState(false);
+  const [bulkAccOpen, setBulkAccOpen] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const accounts = useMemo(() => activeItems(doc.accounts), [doc.accounts]);
   const categories = useMemo(() => activeItems(doc.categories), [doc.categories]);
@@ -157,19 +181,19 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
       <div className="grid grid-cols-3 gap-2.5 sm:gap-3 min-w-0">
         <div className="ak-card p-3 sm:p-4 rounded-2xl min-w-0">
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{t.tx.totalIn}</div>
-          <div className="text-sm sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 truncate num-tabular">
+          <div className="text-sm sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 truncate num-tabular ak-money">
             +{formatMoney(summary.totalIn, baseCur, lang, { compact: true })}
           </div>
         </div>
         <div className="ak-card p-3 sm:p-4 rounded-2xl min-w-0">
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{t.tx.totalOut}</div>
-          <div className="text-sm sm:text-lg font-extrabold text-rose-500 truncate num-tabular">
+          <div className="text-sm sm:text-lg font-extrabold text-rose-500 truncate num-tabular ak-money">
             −{formatMoney(summary.totalOut, baseCur, lang, { compact: true })}
           </div>
         </div>
         <div className="ak-card p-3 sm:p-4 rounded-2xl min-w-0">
           <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{t.tx.netFlow}</div>
-          <div className="text-sm sm:text-lg font-extrabold text-slate-900 dark:text-[#F4F6FA] truncate num-tabular">
+          <div className="text-sm sm:text-lg font-extrabold text-slate-900 dark:text-[#F4F6FA] truncate num-tabular ak-money">
             {formatMoney(summary.net, baseCur, lang, { showSign: true, compact: true })}
           </div>
         </div>
@@ -210,6 +234,20 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
               {t.common.all}
             </button>
           </div>
+
+          <button
+            onClick={() => {
+              setSelectMode(!selectMode);
+              setSelectedIds(new Set());
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+              selectMode
+                ? 'bg-brand-500 text-on-brand border-brand-500'
+                : 'ak-surface-alt border-[var(--ak-border)]'
+            }`}
+          >
+            <CheckSquare className="w-3.5 h-3.5" /> {t.tx.selectMode}
+          </button>
 
           <button
             onClick={onOpenReceipt}
@@ -258,6 +296,60 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
         </div>
       </div>
 
+      {selectMode && (
+        <div className="ak-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 border border-brand-500/40">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            <span className="num-tabular">{selectedIds.size} {t.tx.selectedCount}</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set(filtered.map((x) => x.id)))}
+              className="text-brand-500 hover:underline cursor-pointer"
+            >
+              {t.common.all}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="opacity-65 hover:underline cursor-pointer"
+            >
+              {t.common.reset}
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => setBulkCatOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] disabled:opacity-40 text-xs font-bold cursor-pointer"
+            >
+              <FolderKanban className="w-3.5 h-3.5" /> {t.tx.bulkCategory}
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => setBulkAccOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] disabled:opacity-40 text-xs font-bold cursor-pointer"
+            >
+              <Landmark className="w-3.5 h-3.5" /> {t.tx.bulkAccount}
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => {
+                if (!confirm(t.tx.bulkDeleteConfirm)) return;
+                const n = bulkDeleteTransactions(Array.from(selectedIds));
+                setSelectedIds(new Set());
+                setSelectMode(false);
+                showToast(`${t.tx.bulkUpdated}: ${n}`, 'info');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/12 text-rose-500 disabled:opacity-40 text-xs font-bold cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> {t.tx.bulkDelete}
+            </button>
+          </div>
+        </div>
+      )}
+
       {grouped.length === 0 ? (
         <div className="ak-card rounded-3xl p-10 text-center">
           <div className="text-base font-bold text-slate-800 dark:text-slate-200">{t.tx.emptyTitle}</div>
@@ -281,12 +373,27 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
                   const acc = tx.accountId ? accMap.get(tx.accountId) : undefined;
                   const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : undefined;
 
+                  const checked = selectedIds.has(tx.id);
                   return (
                     <div
                       key={tx.id}
-                      className="px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-[#181E28] transition-colors min-w-0"
+                      onClick={() => {
+                        if (selectMode) toggleSelect(tx.id);
+                      }}
+                      className={`px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5 transition-colors min-w-0 ${
+                        selectMode ? 'cursor-pointer' : ''
+                      } ${checked ? 'bg-brand-500/[0.08]' : 'hover:bg-[var(--ak-surface-alt)]'}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
+                        {selectMode && (
+                          <div
+                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                              checked ? 'bg-brand-500 border-brand-500 text-on-brand' : 'border-[var(--ak-border)]'
+                            }`}
+                          >
+                            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </div>
+                        )}
                         <div
                           className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
                           style={{
@@ -321,7 +428,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
 
                       <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                         <div
-                          className={`text-sm font-extrabold num-tabular ${
+                          className={`text-sm font-extrabold num-tabular ak-money ${
                             tx.type === 'income'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : tx.type === 'transfer'
@@ -357,6 +464,63 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
           ))}
         </div>
       )}
+      <Modal open={bulkCatOpen} onClose={() => setBulkCatOpen(false)} title={t.tx.bulkCategory} compactHeader>
+        <div className="space-y-1.5 max-h-[60vh] overflow-y-auto">
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                const n = bulkUpdateTransactions(Array.from(selectedIds), { categoryId: cat.id });
+                setBulkCatOpen(false);
+                setSelectedIds(new Set());
+                setSelectMode(false);
+                showToast(`${t.tx.bulkUpdated}: ${n}`, 'success');
+              }}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] hover:border-brand-500/40 text-left cursor-pointer"
+            >
+              <IconBadge name={cat.icon} className="w-4 h-4 shrink-0" style={{ color: cat.color }} />
+              <span className="text-sm font-semibold truncate">{getCategoryName(cat, lang)}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      <Modal open={bulkAccOpen} onClose={() => setBulkAccOpen(false)} title={t.tx.bulkAccount} compactHeader>
+        <div className="space-y-1.5 max-h-[60vh] overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => {
+              const n = bulkUpdateTransactions(Array.from(selectedIds), { accountId: '' });
+              setBulkAccOpen(false);
+              setSelectedIds(new Set());
+              setSelectMode(false);
+              showToast(`${t.tx.bulkUpdated}: ${n}`, 'success');
+            }}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] hover:border-brand-500/40 text-left cursor-pointer text-sm font-semibold"
+          >
+            {t.tx.noAccountOption}
+          </button>
+          {accounts.map((acc) => (
+            <button
+              key={acc.id}
+              type="button"
+              onClick={() => {
+                const n = bulkUpdateTransactions(Array.from(selectedIds), { accountId: acc.id });
+                setBulkAccOpen(false);
+                setSelectedIds(new Set());
+                setSelectMode(false);
+                showToast(`${t.tx.bulkUpdated}: ${n}`, 'success');
+              }}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] hover:border-brand-500/40 text-left cursor-pointer"
+            >
+              <IconBadge name={acc.icon} className="w-4 h-4 shrink-0" style={{ color: acc.color }} />
+              <span className="text-sm font-semibold truncate">{acc.name}</span>
+              <span className="ml-auto text-xs opacity-60">{acc.currency}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 };

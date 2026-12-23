@@ -198,19 +198,19 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
           <div className="ak-card p-4 rounded-2xl min-w-0">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.dashboard.totalBalance}</div>
-            <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F6FA] mt-1 truncate num-tabular">
+            <div className="text-xl font-extrabold text-slate-900 dark:text-[#F4F6FA] mt-1 truncate num-tabular ak-money">
               {formatMoney(netWorth.netWorth, baseCur, lang)}
             </div>
           </div>
           <div className="ak-card p-4 rounded-2xl min-w-0">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.accounts.totalAssets}</div>
-            <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 truncate num-tabular">
+            <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 truncate num-tabular ak-money">
               {formatMoney(netWorth.assets, baseCur, lang)}
             </div>
           </div>
           <div className="ak-card p-4 rounded-2xl min-w-0">
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.accounts.totalDebt}</div>
-            <div className="text-xl font-extrabold text-rose-500 mt-1 truncate num-tabular">
+            <div className="text-xl font-extrabold text-rose-500 mt-1 truncate num-tabular ak-money">
               {formatMoney(netWorth.liabilities, baseCur, lang)}
             </div>
           </div>
@@ -281,7 +281,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
                 <div>
                   <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{t.accounts.currentBalance}</div>
                   <div
-                    className={`text-2xl font-extrabold mt-0.5 truncate num-tabular ${
+                    className={`text-2xl font-extrabold mt-0.5 truncate num-tabular ak-money ${
                       bal < 0 ? 'text-rose-500' : 'text-slate-900 dark:text-[#F4F6FA]'
                     }`}
                   >

@@ -1,18 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Brain,
   Bus,
   Check,
   ChevronRight,
+  EyeOff,
   Globe,
+  Lock,
   Palette,
   Plus,
   QrCode,
   RefreshCw,
+  Shield,
+  Sparkles,
   Target,
   Trash2,
 } from 'lucide-react';
+import { clearPinLock, isPinLockEnabled, savePinLock } from '../components/LockScreen';
 import { CATEGORY_ICON_KEYS, IconBadge } from '../components/IconBadge';
 import { SelectPicker } from '../components/SelectPicker';
 import { useBudget } from '../store/useBudgetStore';
@@ -71,6 +77,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, on
   const [cBucket, setCBucket] = useState<BudgetBucket>('want');
   const [cIcon, setCIcon] = useState('tag');
   const [cKeywords, setCKeywords] = useState('');
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [lockEnabled, setLockEnabled] = useState(() => isPinLockEnabled());
+  const learnedRulesCount = Object.keys(doc.preferences.merchantRules || {}).length;
 
   const currencyOptions = useMemo(
     () =>
@@ -344,6 +354,91 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, on
         </div>
       </div>
 
+      {/* Privacy & Security */}
+      <div className="ak-card p-5 rounded-3xl space-y-3 min-w-0">
+        <h3 className="font-bold text-sm flex items-center gap-2">
+          <Shield className="w-4 h-4 text-brand-500" />
+          {t.settings.privacySection}
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <EyeOff className="w-4 h-4 text-brand-500 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{t.settings.hideBalances}</div>
+                <div className="text-[11px] opacity-65 mt-0.5">{t.settings.hideBalancesDesc}</div>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(doc.preferences.hideBalances)}
+              onChange={(e) => updatePreferences({ hideBalances: e.target.checked })}
+              className="w-5 h-5 mt-0.5 accent-[var(--ak-brand-500)] cursor-pointer shrink-0"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Bell className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{t.settings.enableReminders}</div>
+                <div className="text-[11px] opacity-65 mt-0.5">{t.settings.enableRemindersDesc}</div>
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={doc.preferences.enableReminders !== false}
+              onChange={(e) => updatePreferences({ enableReminders: e.target.checked })}
+              className="w-5 h-5 mt-0.5 accent-[var(--ak-brand-500)] cursor-pointer shrink-0"
+            />
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Lock className="w-4 h-4 text-brand-500 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold">{t.settings.pinLock}</div>
+              <div className="text-[11px] opacity-65">
+                {lockEnabled ? t.settings.pinLockEnabled : t.settings.pinLockDisabled}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setNewPin('');
+                setPinModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-on-brand text-xs font-bold cursor-pointer"
+            >
+              {lockEnabled ? t.settings.changePin : t.settings.setPin}
+            </button>
+            {lockEnabled && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearPinLock();
+                  setLockEnabled(false);
+                  showToast(t.settings.pinLockDisabled, 'info');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/12 text-rose-500 text-xs font-bold cursor-pointer"
+              >
+                {t.settings.disablePin}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {learnedRulesCount > 0 && (
+          <div className="text-[11px] opacity-65 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-brand-500" />
+            {t.settings.learnedRulesCount}: <strong>{learnedRulesCount}</strong>
+          </div>
+        )}
+      </div>
+
       {/* Exchange Rates */}
       <div className="ak-card p-5 rounded-3xl space-y-3 min-w-0">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -458,6 +553,49 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, on
       <div className="p-4 rounded-2xl ak-surface-alt border border-[var(--ak-border)] text-xs opacity-75">
         <strong className="opacity-100">akchadas</strong> — {t.settings.aboutDesc}
       </div>
+
+      <Modal open={pinModalOpen} onClose={() => setPinModalOpen(false)} title={t.settings.pinLock} compactHeader>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!/^\d{4}$/.test(newPin)) return;
+            await savePinLock(newPin);
+            setLockEnabled(true);
+            setPinModalOpen(false);
+            showToast(t.settings.pinLockEnabled, 'success');
+          }}
+          className="space-y-4"
+        >
+          <p className="text-xs opacity-70">{t.settings.enterNewPin}</p>
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={4}
+            pattern="\d{4}"
+            autoFocus
+            value={newPin}
+            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            placeholder="••••"
+            className="w-full px-4 py-3 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-center text-2xl font-extrabold tracking-[0.5em]"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPinModalOpen(false)}
+              className="px-4 py-2 text-xs font-semibold opacity-75 cursor-pointer"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={newPin.length !== 4}
+              className="px-5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-on-brand text-xs font-bold cursor-pointer"
+            >
+              {t.common.save}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={catModal} onClose={() => setCatModal(false)} title={t.settings.addCategory}>
         <form

@@ -271,6 +271,9 @@ export function createEmptyDocument(lang: Language = 'ru', baseCurrency = 'KGS')
       monthlyIncomeTarget: 0,
       enableQrVault: false,
       enableBusTracker: false,
+      hideBalances: false,
+      enableReminders: true,
+      merchantRules: {},
       ruleTargets: { need: 50, want: 30, savings: 20 },
       updatedAt: ts,
     },
@@ -282,6 +285,7 @@ export function createEmptyDocument(lang: Language = 'ru', baseCurrency = 'KGS')
     goals: [],
     debts: [],
     savedQrs: [],
+    quickTemplates: [],
   };
 }
 

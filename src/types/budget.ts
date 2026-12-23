@@ -106,6 +106,17 @@ export interface SavedQrCode extends SyncEntity {
   notes?: string;
 }
 
+export interface QuickTemplate extends SyncEntity {
+  title: string;
+  type: 'expense' | 'income';
+  amount: number;
+  currency: string;
+  categoryId?: string;
+  accountId?: string;
+  icon?: string;
+  color?: string;
+}
+
 export interface BudgetPreferences {
   language: Language;
   theme: ThemeMode;
@@ -116,6 +127,9 @@ export interface BudgetPreferences {
   monthlyIncomeTarget: number;
   enableQrVault?: boolean;
   enableBusTracker?: boolean;
+  hideBalances?: boolean;
+  enableReminders?: boolean;
+  merchantRules?: Record<string, string>;
   ruleTargets: {
     need: number;
     want: number;
@@ -175,6 +189,7 @@ export interface BudgetDocument {
   goals: SavingsGoal[];
   debts: DebtItem[];
   savedQrs?: SavedQrCode[];
+  quickTemplates?: QuickTemplate[];
 }
 
 export interface QRTransferBundle {

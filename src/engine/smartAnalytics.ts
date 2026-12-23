@@ -458,14 +458,41 @@ export function computeFinancialHealth(doc: BudgetDocument, month: string, lang:
   };
 }
 
+export function normalizeMerchantKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\b\d{2}[./-]\d{2}[./-]\d{2,4}\b/g, '')
+    .replace(/№\s*\d+/g, '')
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 48);
+}
+
 export function suggestCategory(
   description: string,
   type: 'expense' | 'income',
-  categories: Category[]
+  categories: Category[],
+  merchantRules?: Record<string, string>
 ): Category | undefined {
   const q = description.trim().toLowerCase();
   if (q.length < 2) return undefined;
   const candidates = activeItems(categories).filter((c) => c.type === type);
+
+  // 1. Check user-learned merchant rules first
+  if (merchantRules) {
+    const key = normalizeMerchantKey(description);
+    if (key && merchantRules[key]) {
+      const exact = candidates.find((c) => c.id === merchantRules[key]);
+      if (exact) return exact;
+    }
+    for (const [ruleKey, catId] of Object.entries(merchantRules)) {
+      if (ruleKey.length >= 3 && key.includes(ruleKey)) {
+        const matched = candidates.find((c) => c.id === catId);
+        if (matched) return matched;
+      }
+    }
+  }
 
   for (const cat of candidates) {
     if (cat.nameRu.toLowerCase().includes(q) || cat.nameEn.toLowerCase().includes(q)) {

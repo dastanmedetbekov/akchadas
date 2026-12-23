@@ -21,10 +21,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeHttpPlugin.class);
         registerPlugin(WifiSyncPlugin.class);
         registerPlugin(ShareReceiptPlugin.class);
+        registerPlugin(ReminderPlugin.class);
+        registerPlugin(AppLockPlugin.class);
+        registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
 
         lockWebViewViewport();
         ShareReceiptPlugin.handleIntent(this, getIntent());
+        ShareReceiptPlugin.handleWidgetIntent(getIntent());
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -37,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         ShareReceiptPlugin.handleIntent(this, intent);
+        ShareReceiptPlugin.handleWidgetIntent(intent);
     }
 
     @Override

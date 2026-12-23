@@ -38,11 +38,22 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
   const goals = mergeEntityList(local.goals || [], remote.goals || []);
   const debts = mergeEntityList(local.debts || [], remote.debts || []);
   const savedQrs = mergeEntityList(local.savedQrs || [], remote.savedQrs || []);
+  const quickTemplates = mergeEntityList(local.quickTemplates || [], remote.quickTemplates || []);
 
-  const preferences =
+  const mergedRules = {
+    ...(local.preferences?.merchantRules || {}),
+    ...(remote.preferences?.merchantRules || {}),
+  };
+
+  const basePrefs =
     (remote.preferences?.updatedAt || 0) > (local.preferences?.updatedAt || 0)
       ? { ...local.preferences, ...remote.preferences }
       : local.preferences;
+
+  const preferences = {
+    ...basePrefs,
+    merchantRules: mergedRules,
+  };
 
   const mergedDoc: BudgetDocument = {
     schemaVersion: Math.max(local.schemaVersion || 2, remote.schemaVersion || 2),
@@ -57,6 +68,7 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
     goals: goals.merged,
     debts: debts.merged,
     savedQrs: savedQrs.merged,
+    quickTemplates: quickTemplates.merged,
   };
 
   return {
@@ -69,7 +81,8 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
       recurring.added +
       goals.added +
       debts.added +
-      savedQrs.added,
+      savedQrs.added +
+      quickTemplates.added,
     updatedCount:
       accounts.updated +
       categories.updated +
@@ -78,7 +91,8 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
       recurring.updated +
       goals.updated +
       debts.updated +
-      savedQrs.updated,
+      savedQrs.updated +
+      quickTemplates.updated,
   };
 }
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { BudgetProvider } from './store/useBudgetStore';
 import { Layout } from './components/Layout';
+import { LockScreen, isPinLockEnabled } from './components/LockScreen';
 import { TransactionModal } from './components/TransactionModal';
 import { ReceiptImportModal } from './components/ReceiptImportModal';
 import { DashboardPage } from './pages/DashboardPage';
@@ -23,6 +24,34 @@ const AppContent: React.FC = () => {
 
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
   const [incomingReceipt, setIncomingReceipt] = useState<SharedReceiptPayload | null>(null);
+  const [locked, setLocked] = useState(() => isPinLockEnabled());
+  const hiddenAtRef = useRef<number | null>(null);
+
+  const handleWidgetAction = (action: string) => {
+    if (action === 'expense') openNewTx('expense');
+    else if (action === 'income') openNewTx('income');
+    else if (action === 'receipt') {
+      setIncomingReceipt(null);
+      setReceiptModalOpen(true);
+    } else if (action === 'qrVault') {
+      setActiveTab('qrVault');
+    }
+  };
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        if (isPinLockEnabled() && hiddenAtRef.current && Date.now() - hiddenAtRef.current > 60_000) {
+          setLocked(true);
+        }
+        hiddenAtRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -59,14 +88,37 @@ const AppContent: React.FC = () => {
       })
       .catch(() => {});
 
+    let removeWidgetListener: (() => void) | undefined;
+    ShareReceiptNative.consumePendingWidgetAction?.()
+      .then((res) => {
+        if (active && res?.hasAction && res.action) handleWidgetAction(res.action);
+      })
+      .catch(() => {});
+    ShareReceiptNative.addListener('widgetAction', (data) => {
+      if (!active || !data?.action) return;
+      handleWidgetAction(data.action);
+    })
+      .then((handle) => {
+        removeWidgetListener = () => handle.remove();
+      })
+      .catch(() => {});
+
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') checkPending();
+      if (document.visibilityState === 'visible') {
+        checkPending();
+        ShareReceiptNative.consumePendingWidgetAction?.()
+          .then((res) => {
+            if (active && res?.hasAction && res.action) handleWidgetAction(res.action);
+          })
+          .catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       active = false;
       removeListener?.();
+      removeWidgetListener?.();
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
@@ -83,6 +135,8 @@ const AppContent: React.FC = () => {
   };
 
   return (
+    <>
+    {locked && <LockScreen onUnlock={() => setLocked(false)} />}
     <Layout
       activeTab={activeTab}
       setActiveTab={setActiveTab}
@@ -148,6 +202,7 @@ const AppContent: React.FC = () => {
         onEditRecorded={(tx) => openEditTx(tx)}
       />
     </Layout>
+    </>
   );
 };
 

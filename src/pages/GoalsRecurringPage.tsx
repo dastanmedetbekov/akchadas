@@ -128,6 +128,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
 
   const [payingDebt, setPayingDebt] = useState<DebtItem | null>(null);
   const [debtPayExpr, setDebtPayExpr] = useState('');
+  const [debtPayAccountId, setDebtPayAccountId] = useState('');
 
   const openGoalEditor = (g?: SavingsGoal) => {
     if (g) {
@@ -591,6 +592,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                       onClick={() => {
                         setPayingDebt(d);
                         setDebtPayExpr(String(rem));
+                        setDebtPayAccountId(accounts[0]?.id || '');
                       }}
                       className="w-full py-2.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 text-brand-500 text-xs font-bold cursor-pointer"
                     >
@@ -1035,6 +1037,13 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                 </div>
               </div>
             </div>
+            <SelectPicker
+              label={t.goals.linkAccount}
+              value={debtPayAccountId}
+              options={accountOptions}
+              onChange={setDebtPayAccountId}
+              compact
+            />
             <AmountKeypad
               expression={debtPayExpr}
               onChange={setDebtPayExpr}
@@ -1044,7 +1053,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
               onSubmit={() => {
                 const val = evaluateAmountExpression(debtPayExpr);
                 if (val <= 0) return;
-                recordDebtPayment(payingDebt.id, val);
+                recordDebtPayment(payingDebt.id, val, debtPayAccountId || undefined);
                 showToast(t.common.save, 'success');
                 setPayingDebt(null);
               }}

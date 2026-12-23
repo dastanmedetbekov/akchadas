@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
+  Bell,
   Bus,
   CreditCard,
   Flame,
@@ -20,11 +21,17 @@ import {
   Plus,
   QrCode,
   Receipt,
+  Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { IconBadge } from '../components/IconBadge';
+import { Modal } from '../components/Modal';
+import { MonthlySummaryModal } from '../components/MonthlySummaryModal';
+import { SelectPicker } from '../components/SelectPicker';
+import { AmountKeypad, evaluateAmountExpression } from '../components/AmountKeypad';
 import { useBudget } from '../store/useBudgetStore';
 import {
   activeItems,
@@ -50,9 +57,57 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenReceipt,
   onQuickAdd,
 }) => {
-  const { doc, selectedMonth, t, lang, isDarkTheme } = useBudget();
+  const {
+    doc,
+    selectedMonth,
+    t,
+    lang,
+    isDarkTheme,
+    upsertTransaction,
+    upsertQuickTemplate,
+    deleteQuickTemplate,
+    showToast,
+  } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
   const isDark = isDarkTheme;
+
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [tplTitle, setTplTitle] = useState('');
+  const [tplType, setTplType] = useState<'expense' | 'income'>('expense');
+  const [tplExpr, setTplExpr] = useState('');
+  const [tplCatId, setTplCatId] = useState('');
+  const [tplAccId, setTplAccId] = useState('');
+
+  const quickTemplates = useMemo(() => activeItems(doc.quickTemplates || []), [doc.quickTemplates]);
+  const allCategories = useMemo(() => activeItems(doc.categories), [doc.categories]);
+
+  const upcomingReminders = useMemo(() => {
+    const today = todayIso();
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 3);
+    const soonStr = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+    const out: { id: string; label: string; amount: number; currency: string; overdue: boolean; dueDate: string }[] = [];
+
+    for (const r of activeItems(doc.recurring)) {
+      if (r.active && r.nextDueDate && r.nextDueDate <= soonStr) {
+        out.push({ id: r.id, label: r.title, amount: r.amount, currency: r.currency, overdue: r.nextDueDate < today, dueDate: r.nextDueDate });
+      }
+    }
+    for (const d of activeItems(doc.debts)) {
+      if (!d.settled && d.dueDate && d.dueDate <= soonStr) {
+        out.push({
+          id: d.id,
+          label: d.person,
+          amount: Math.max(0, d.totalAmount - d.paidAmount),
+          currency: d.currency,
+          overdue: d.dueDate < today,
+          dueDate: d.dueDate,
+        });
+      }
+    }
+    return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 3);
+  }, [doc.recurring, doc.debts]);
 
   const netWorth = useMemo(() => computeNetWorth(doc), [doc]);
   const monthTotals = useMemo(() => computeMonthTotals(doc, selectedMonth), [doc, selectedMonth]);
@@ -128,28 +183,38 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <Wallet className="w-3.5 h-3.5" />
             {heroLabel}
           </span>
-          {forecast.totalBudgetLimit > 0 && (
-            <span className="text-[11px] px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-slate-200 font-semibold num-tabular shrink-0">
-              {formatMoney(forecast.safeToSpendToday, baseCur, lang)}
-              {t.common.perDay}
-            </span>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {forecast.totalBudgetLimit > 0 && (
+              <span className="hidden sm:inline-flex text-[11px] px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-slate-200 font-semibold num-tabular ak-money">
+                {formatMoney(forecast.safeToSpendToday, baseCur, lang)}
+                {t.common.perDay}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSummaryOpen(true)}
+              className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/15 text-white font-bold cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3 text-brand-300" />
+              {t.summary.button}
+            </button>
+          </div>
         </div>
 
-        <div className="mt-2.5 text-3xl sm:text-5xl font-extrabold tracking-tight num-tabular break-words text-white">
+        <div className="mt-2.5 text-3xl sm:text-5xl font-extrabold tracking-tight num-tabular break-words text-white ak-money">
           {formatMoney(heroAmount, baseCur, lang, { showSign: !hasAccounts && heroAmount !== 0 })}
         </div>
 
         <div className="mt-5 grid grid-cols-3 gap-3 pt-4 border-t border-white/10">
           <div className="min-w-0">
             <div className="text-[11px] text-slate-400 truncate">{t.dashboard.monthlyIncome}</div>
-            <div className="text-sm sm:text-lg font-bold text-emerald-400 mt-0.5 truncate num-tabular">
+            <div className="text-sm sm:text-lg font-bold text-emerald-400 mt-0.5 truncate num-tabular ak-money">
               +{formatMoney(monthTotals.income, baseCur, lang, { compact: true })}
             </div>
           </div>
           <div className="min-w-0">
             <div className="text-[11px] text-slate-400 truncate">{t.dashboard.monthlyExpenses}</div>
-            <div className="text-sm sm:text-lg font-bold text-rose-400 mt-0.5 truncate num-tabular">
+            <div className="text-sm sm:text-lg font-bold text-rose-400 mt-0.5 truncate num-tabular ak-money">
               −{formatMoney(monthTotals.expense, baseCur, lang, { compact: true })}
             </div>
           </div>
@@ -213,6 +278,89 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </button>
       </div>
 
+      {/* Quick 1-Tap Templates Strip */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 min-w-0">
+        {quickTemplates.map((tpl) => {
+          const cat = tpl.categoryId ? catMap.get(tpl.categoryId) : undefined;
+          return (
+            <div
+              key={tpl.id}
+              className="ak-card rounded-2xl flex items-center shrink-0 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  upsertTransaction({
+                    type: tpl.type,
+                    amount: tpl.amount,
+                    currency: tpl.currency,
+                    accountId: tpl.accountId || accounts[0]?.id || '',
+                    categoryId: tpl.categoryId,
+                    date: todayIso(),
+                    description: tpl.title,
+                    tags: ['template'],
+                  });
+                  showToast(`${t.templates.recorded}: ${tpl.title} (${formatMoney(tpl.amount, tpl.currency, lang)})`, 'success');
+                }}
+                className="flex items-center gap-1.5 pl-3 pr-2 py-2 text-xs font-bold hover:bg-[var(--ak-surface-alt)] cursor-pointer"
+              >
+                <IconBadge name={cat?.icon || tpl.icon || 'tag'} className="w-3.5 h-3.5" style={{ color: cat?.color || tpl.color || '#10b981' }} />
+                <span>{tpl.title}</span>
+                <span className={`num-tabular ak-money ${tpl.type === 'income' ? 'text-emerald-500' : 'opacity-70'}`}>
+                  {tpl.type === 'income' ? '+' : '−'}{tpl.amount}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(t.templates.deleteConfirm)) deleteQuickTemplate(tpl.id);
+                }}
+                className="pr-2.5 pl-1 py-2 opacity-40 hover:opacity-100 hover:text-rose-500 cursor-pointer"
+                aria-label={t.common.delete}
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => {
+            setTplTitle('');
+            setTplType('expense');
+            setTplExpr('');
+            setTplCatId(allCategories.find((c) => c.type === 'expense')?.id || '');
+            setTplAccId(accounts[0]?.id || '');
+            setTplModalOpen(true);
+          }}
+          className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl border border-dashed border-[var(--ak-border)] hover:border-brand-500 text-xs font-bold opacity-75 hover:opacity-100 hover:text-brand-500 shrink-0 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" /> {t.templates.add}
+        </button>
+      </div>
+
+      {/* Upcoming Reminders Banner */}
+      {upcomingReminders.length > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate('accounts')}
+          className="w-full ak-card p-3.5 rounded-2xl border border-amber-500/35 bg-amber-500/[0.06] flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Bell className="w-4 h-4 text-amber-500 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold">{t.reminders.title}</div>
+              <div className="text-[11px] opacity-75 truncate">
+                {upcomingReminders.map((u) => `${u.label} (${formatMoney(u.amount, u.currency, lang)})`).join(' · ')}
+              </div>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
+            {upcomingReminders[0].overdue ? t.reminders.overdue : t.reminders.dueSoon} →
+          </span>
+        </button>
+      )}
+
       {/* Optional module shortcuts (only visible when enabled in Settings) */}
       {(doc.preferences.enableQrVault || doc.preferences.enableBusTracker) && (
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -259,7 +407,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">{acc.name}</span>
                 </div>
                 <div
-                  className={`mt-2.5 text-base font-extrabold num-tabular truncate ${
+                  className={`mt-2.5 text-base font-extrabold num-tabular ak-money truncate ${
                     bal < 0 ? 'text-rose-500' : 'text-slate-900 dark:text-[#F4F6FA]'
                   }`}
                 >
@@ -479,7 +627,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           </div>
                         </div>
                         <div
-                          className={`text-sm font-extrabold shrink-0 num-tabular ${
+                          className={`text-sm font-extrabold shrink-0 num-tabular ak-money ${
                             tx.type === 'income'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : tx.type === 'transfer'
@@ -499,6 +647,92 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </div>
         )}
       </div>
+
+      <MonthlySummaryModal open={summaryOpen} onClose={() => setSummaryOpen(false)} />
+
+      <Modal open={tplModalOpen} onClose={() => setTplModalOpen(false)} title={t.templates.newTemplate} compactHeader>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTplType('expense');
+                setTplCatId(allCategories.find((c) => c.type === 'expense')?.id || '');
+              }}
+              className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                tplType === 'expense' ? 'border-rose-500 bg-rose-500/12 text-rose-500' : 'border-[var(--ak-border)] ak-surface-alt'
+              }`}
+            >
+              {t.tx.expense}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTplType('income');
+                setTplCatId(allCategories.find((c) => c.type === 'income')?.id || '');
+              }}
+              className={`py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                tplType === 'income' ? 'border-emerald-500 bg-emerald-500/12 text-emerald-500' : 'border-[var(--ak-border)] ak-surface-alt'
+              }`}
+            >
+              {t.tx.income}
+            </button>
+          </div>
+          <input
+            type="text"
+            placeholder={t.templates.namePlaceholder}
+            value={tplTitle}
+            onChange={(e) => setTplTitle(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <SelectPicker
+              value={tplCatId}
+              options={allCategories
+                .filter((c) => c.type === tplType)
+                .map((c) => ({ value: c.id, title: getCategoryName(c, lang), icon: c.icon, color: c.color }))}
+              onChange={setTplCatId}
+              compact
+            />
+            <SelectPicker
+              value={tplAccId}
+              options={[
+                { value: '', title: t.tx.noAccountOption, icon: 'wallet', color: '#64748b' },
+                ...accounts.map((a) => ({ value: a.id, title: a.name, badge: a.currency, icon: a.icon, color: a.color })),
+              ]}
+              onChange={setTplAccId}
+              compact
+            />
+          </div>
+          <AmountKeypad
+            expression={tplExpr}
+            onChange={setTplExpr}
+            currency={accounts.find((a) => a.id === tplAccId)?.currency || baseCur}
+            lang={lang}
+            submitLabel={t.common.save}
+            onSubmit={() => {
+              const num = evaluateAmountExpression(tplExpr);
+              if (!tplTitle.trim() || num <= 0) return;
+              const acc = accounts.find((a) => a.id === tplAccId);
+              const cat = allCategories.find((c) => c.id === tplCatId);
+              upsertQuickTemplate({
+                title: tplTitle.trim(),
+                type: tplType,
+                amount: num,
+                currency: acc?.currency || baseCur,
+                accountId: acc?.id || '',
+                categoryId: cat?.id,
+                icon: cat?.icon,
+                color: cat?.color,
+              });
+              setTplModalOpen(false);
+              showToast(t.common.save, 'success');
+            }}
+            tone={tplType}
+            label={t.common.amount}
+          />
+        </div>
+      </Modal>
     </div>
   );
 };
