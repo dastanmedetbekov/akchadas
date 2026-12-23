@@ -142,7 +142,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   const handleSave = () => {
     const num = evaluateAmountExpression(amountExpr);
-    if (!num || num <= 0) return;
+    if (!num || num <= 0) {
+      showToast(lang === 'ru' ? 'Введите сумму' : 'Enter amount', 'error');
+      return;
+    }
     const destNum = crossCurrency ? evaluateAmountExpression(toAmountExpr) || num : num;
 
     upsertTransaction({

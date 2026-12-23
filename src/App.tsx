@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { BudgetProvider } from './store/useBudgetStore';
+import { BudgetProvider, useBudget } from './store/useBudgetStore';
 import { Layout } from './components/Layout';
+import { Modal } from './components/Modal';
 import { LockScreen, isPinLockEnabled } from './components/LockScreen';
 import { TransactionModal } from './components/TransactionModal';
 import { ReceiptImportModal } from './components/ReceiptImportModal';
@@ -16,6 +17,7 @@ import { ShareReceiptNative } from './engine/sync/platform';
 import type { AccountsSubTab, ActiveTab, SharedReceiptPayload, Transaction, TransactionType } from './types/budget';
 
 const AppContent: React.FC = () => {
+  const { confirmDialog, closeConfirm, t } = useBudget();
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [accountsSubTab, setAccountsSubTab] = useState<AccountsSubTab>('accounts');
   const [txModalOpen, setTxModalOpen] = useState(false);
@@ -201,6 +203,32 @@ const AppContent: React.FC = () => {
         onClearIncoming={() => setIncomingReceipt(null)}
         onEditRecorded={(tx) => openEditTx(tx)}
       />
+
+      <Modal open={Boolean(confirmDialog)} onClose={closeConfirm} title={t.common.confirm} compactHeader maxWidth="max-w-sm">
+        <div className="space-y-4">
+          <p className="text-sm">{confirmDialog?.message}</p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={closeConfirm}
+              className="px-4 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs font-semibold cursor-pointer"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const fn = confirmDialog?.onConfirm;
+                closeConfirm();
+                fn?.();
+              }}
+              className="px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+            >
+              {t.common.delete}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </Layout>
     </>
   );

@@ -37,6 +37,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
     deleteDebt,
     recordDebtPayment,
     showToast,
+    requestConfirm,
   } = useBudget();
 
   const baseCur = doc.preferences.baseCurrency;
@@ -129,6 +130,9 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
   const [payingDebt, setPayingDebt] = useState<DebtItem | null>(null);
   const [debtPayExpr, setDebtPayExpr] = useState('');
   const [debtPayAccountId, setDebtPayAccountId] = useState('');
+  const [debtNameError, setDebtNameError] = useState(false);
+  const [goalNameError, setGoalNameError] = useState(false);
+  const [recNameError, setRecNameError] = useState(false);
 
   const openGoalEditor = (g?: SavingsGoal) => {
     if (g) {
@@ -148,6 +152,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setGDeadline('');
       setGIcon('target');
     }
+    setGoalNameError(false);
     setGoalModal(true);
   };
 
@@ -173,6 +178,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setRFreq('monthly');
       setRDate(todayIso());
     }
+    setRecNameError(false);
     setRecModal(true);
   };
 
@@ -215,6 +221,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setDDue('');
       setDNotes('');
     }
+    setDebtNameError(false);
     setDebtModal(true);
   };
 
@@ -349,9 +356,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                       <Edit3 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(t.goals.deleteGoalConfirm)) deleteGoal(g.id);
-                      }}
+                      onClick={() => requestConfirm(t.goals.deleteGoalConfirm, () => deleteGoal(g.id))}
                       className="p-1.5 rounded-lg opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer"
                       title={t.common.delete}
                     >
@@ -489,9 +494,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                       <Edit3 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(t.goals.deleteRecurringConfirm)) deleteRecurring(r.id);
-                      }}
+                      onClick={() => requestConfirm(t.goals.deleteRecurringConfirm, () => deleteRecurring(r.id))}
                       className="p-1.5 rounded-lg opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer"
                       title={t.common.delete}
                     >
@@ -564,9 +567,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                         <Edit3 className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm(t.goals.deleteDebtConfirm)) deleteDebt(d.id);
-                        }}
+                        onClick={() => requestConfirm(t.goals.deleteDebtConfirm, () => deleteDebt(d.id))}
                         className="p-1.5 rounded-lg opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer"
                         title={t.common.delete}
                       >
@@ -638,8 +639,13 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             type="text"
             placeholder={t.goals.goalName}
             value={gName}
-            onChange={(e) => setGName(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            onChange={(e) => {
+              setGName(e.target.value);
+              if (goalNameError) setGoalNameError(false);
+            }}
+            className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+              goalNameError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
+            }`}
           />
           <div className="grid grid-cols-2 gap-3">
             <SelectPicker label={t.common.currency} value={gCurrency} options={currencyOptions} onChange={setGCurrency} compact />
@@ -670,8 +676,16 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
+              if (!gName.trim()) {
+                setGoalNameError(true);
+                showToast(lang === 'ru' ? 'Введите название цели' : 'Enter goal name', 'error');
+                return;
+              }
               const target = evaluateAmountExpression(gTargetExpr);
-              if (!gName.trim() || target <= 0) return;
+              if (target <= 0) {
+                showToast(lang === 'ru' ? 'Введите сумму цели' : 'Enter target amount', 'error');
+                return;
+              }
               const curAmt = parseFloat(gCurrent.replace(',', '.')) || 0;
               upsertGoal({
                 id: editingGoal?.id,
@@ -712,7 +726,10 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
               submitLabel={t.common.confirm}
               onSubmit={() => {
                 const val = evaluateAmountExpression(contribExpr);
-                if (val <= 0) return;
+                if (val <= 0) {
+                  showToast(lang === 'ru' ? 'Введите сумму' : 'Enter amount', 'error');
+                  return;
+                }
                 contributeToGoal(contribGoal.id, val, contribAccountId || undefined);
                 showToast(t.goals.contribute, 'success');
                 setContribGoal(null);
@@ -764,8 +781,13 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             type="text"
             placeholder={t.goals.recurringTitle}
             value={rTitle}
-            onChange={(e) => setRTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            onChange={(e) => {
+              setRTitle(e.target.value);
+              if (recNameError) setRecNameError(false);
+            }}
+            className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+              recNameError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
+            }`}
           />
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -824,8 +846,16 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
+              if (!rTitle.trim()) {
+                setRecNameError(true);
+                showToast(lang === 'ru' ? 'Введите название подписки' : 'Enter subscription title', 'error');
+                return;
+              }
               const amt = evaluateAmountExpression(rAmountExpr);
-              if (!rTitle.trim() || amt <= 0) return;
+              if (amt <= 0) {
+                showToast(lang === 'ru' ? 'Введите сумму' : 'Enter amount', 'error');
+                return;
+              }
               upsertRecurring({
                 id: editingRec?.id,
                 title: rTitle.trim(),
@@ -891,7 +921,10 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
                 submitLabel={t.goals.markPaid}
                 onSubmit={() => {
                   const val = evaluateAmountExpression(payAmountExpr);
-                  if (val <= 0) return;
+                  if (val <= 0) {
+                    showToast(lang === 'ru' ? 'Введите сумму оплаты' : 'Enter payment amount', 'error');
+                    return;
+                  }
                   markRecurringPaid(payingRec.id, {
                     amount: val,
                     accountId: payAccountId,
@@ -945,8 +978,13 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             type="text"
             placeholder={t.goals.person}
             value={dPerson}
-            onChange={(e) => setDPerson(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            onChange={(e) => {
+              setDPerson(e.target.value);
+              if (debtNameError) setDebtNameError(false);
+            }}
+            className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+              debtNameError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
+            }`}
           />
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -996,12 +1034,21 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
+              const personVal = dPerson.trim() || dNotes.trim();
+              if (!personVal) {
+                setDebtNameError(true);
+                showToast(lang === 'ru' ? 'Введите имя (кому / кто должен)' : 'Enter person name', 'error');
+                return;
+              }
               const tot = evaluateAmountExpression(dTotalExpr);
-              if (!dPerson.trim() || tot <= 0) return;
+              if (tot <= 0) {
+                showToast(lang === 'ru' ? 'Введите сумму долга' : 'Enter debt amount', 'error');
+                return;
+              }
               const paidNum = editingDebt ? Math.min(tot, Math.max(0, parseFloat(dPaid.replace(',', '.')) || 0)) : 0;
               upsertDebt({
                 id: editingDebt?.id,
-                person: dPerson.trim(),
+                person: personVal,
                 direction: dDir,
                 totalAmount: tot,
                 paidAmount: paidNum,
@@ -1052,7 +1099,10 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
               submitLabel={t.common.confirm}
               onSubmit={() => {
                 const val = evaluateAmountExpression(debtPayExpr);
-                if (val <= 0) return;
+                if (val <= 0) {
+                  showToast(lang === 'ru' ? 'Введите сумму платежа' : 'Enter payment amount', 'error');
+                  return;
+                }
                 recordDebtPayment(payingDebt.id, val, debtPayAccountId || undefined);
                 showToast(t.common.save, 'success');
                 setPayingDebt(null);

@@ -122,6 +122,9 @@ interface BudgetContextValue {
   isUpdatingRates: boolean;
   toast: { id: string; text: string; tone: 'success' | 'error' | 'info' } | null;
   showToast: (text: string, tone?: 'success' | 'error' | 'info') => void;
+  confirmDialog: { message: string; onConfirm: () => void } | null;
+  requestConfirm: (message: string, onConfirm: () => void) => void;
+  closeConfirm: () => void;
 
   // CRUD
   upsertTransaction: (tx: Omit<Transaction, 'id' | 'updatedAt'> & { id?: string }) => Transaction;
@@ -233,6 +236,15 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isSyncing, setIsSyncing] = useState(false);
   const [isUpdatingRates, setIsUpdatingRates] = useState(false);
   const [toast, setToast] = useState<BudgetContextValue['toast']>(null);
+  const [confirmDialog, setConfirmDialog] = useState<BudgetContextValue['confirmDialog']>(null);
+
+  const requestConfirm = useCallback((message: string, onConfirm: () => void) => {
+    setConfirmDialog({ message, onConfirm });
+  }, []);
+
+  const closeConfirm = useCallback(() => {
+    setConfirmDialog(null);
+  }, []);
   const hydratedRef = useRef(false);
   const [hydrated, setHydrated] = useState(false);
   const docRef = useRef(doc);
@@ -1263,6 +1275,9 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isUpdatingRates,
     toast,
     showToast,
+    confirmDialog,
+    requestConfirm,
+    closeConfirm,
     upsertTransaction,
     addTransactionsBatch,
     bulkUpdateTransactions,

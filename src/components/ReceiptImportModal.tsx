@@ -142,6 +142,22 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
         setState('duplicate');
         return;
       }
+    } else {
+      // Content-based fallback duplicate check for single receipts without a receipt number
+      const normDesc = result.description.trim().toLowerCase();
+      const dupContent = doc.transactions.find(
+        (x) =>
+          !x.deleted &&
+          x.date === result.date &&
+          Math.abs(x.amount - result.amount) < 0.01 &&
+          x.currency === result.currency &&
+          x.description.trim().toLowerCase() === normDesc
+      );
+      if (dupContent) {
+        setRecordedTx(dupContent);
+        setState('duplicate');
+        return;
+      }
     }
 
     const matchedAcc = matchAccountForBank(result.bankName);

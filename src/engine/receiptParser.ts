@@ -266,10 +266,11 @@ function buildDemirStatementRow(
     suggestedCategoryId = 'cat_transfers';
   }
 
-  // Deterministic deduplication ID: prefer TX_ID UUID, else card ref / row fingerprint
+  // Deterministic deduplication ID: prefer TX_ID UUID, else card ref, else content fingerprint (survives shifted row numbers)
   const txUuid = extractTxId(explanationRaw);
   const cardRef = expCompact.match(/\b(02026\d{10,})\b/)?.[1];
-  const fallbackKey = `demir:${date}:${time || '00'}:${signedAmount.toFixed(2)}:${rowNumber}`;
+  const descKey = description.toLowerCase().replace(/[^a-zа-я0-9]+/gi, '').slice(0, 20);
+  const fallbackKey = `demir:${date}:${time || '00'}:${signedAmount.toFixed(2)}:${descKey}`;
   const receiptId = txUuid || (cardRef ? `ref:${cardRef}` : fallbackKey);
 
   return {

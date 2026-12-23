@@ -332,15 +332,16 @@ export const AmountKeypad: React.FC<AmountKeypadProps> = ({
         <button type="button" onClick={() => appendChar('+')} className={keyOp} aria-label="Add">+</button>
       </div>
 
-      {/* Full-width Primary CTA */}
+      {/* Full-width Primary CTA (stays clickable so parent can show validation toast) */}
       <button
         type="button"
-        disabled={evaluated <= 0}
         onClick={() => {
           triggerHaptic();
           onSubmit();
         }}
-        className={`w-full py-3.5 px-5 rounded-2xl font-bold text-sm shadow-lg transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer num-tabular ${submitStyles}`}
+        className={`w-full py-3.5 px-5 rounded-2xl font-bold text-sm shadow-lg transition-all active:scale-[0.98] cursor-pointer num-tabular ${
+          evaluated <= 0 ? 'opacity-60' : ''
+        } ${submitStyles}`}
       >
         {evaluated > 0 ? `${submitLabel} · ${formatReadout(evaluated, lang)} ${unit}` : submitLabel}
       </button>

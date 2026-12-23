@@ -55,7 +55,7 @@ const StyledQrImage: React.FC<{ payload: string; size?: number; className?: stri
 };
 
 export const QrVaultPage: React.FC = () => {
-  const { doc, t, upsertSavedQr, deleteSavedQr, showToast } = useBudget();
+  const { doc, t, upsertSavedQr, deleteSavedQr, showToast, requestConfirm } = useBudget();
   const [tab, setTab] = useState<'mine' | 'saved'>('mine');
 
   const allQrs = useMemo(() => activeItems(doc.savedQrs || []), [doc.savedQrs]);
@@ -352,12 +352,12 @@ export const QrVaultPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm(t.qrVault.deleteConfirm)) {
+                  onClick={() =>
+                    requestConfirm(t.qrVault.deleteConfirm, () => {
                       deleteSavedQr(viewing.id);
                       setViewing(null);
-                    }
-                  }}
+                    })
+                  }
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-500/12 text-rose-500 text-xs font-bold cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

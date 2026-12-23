@@ -66,6 +66,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, on
     deleteCategory,
     clearAllData,
     showToast,
+    requestConfirm,
   } = useBudget();
 
   const [subView, setSubView] = useState<SettingsSubView>('hub');
@@ -541,9 +542,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, on
       <div className="ak-card p-5 rounded-3xl space-y-3">
         <h3 className="font-bold text-sm">{t.settings.dataSection}</h3>
         <button
-          onClick={() => {
-            if (confirm(t.settings.clearConfirm)) clearAllData();
-          }}
+          onClick={() => requestConfirm(t.settings.clearConfirm, () => clearAllData())}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer"
         >
           <Trash2 className="w-4 h-4" /> {t.settings.clearAllData}

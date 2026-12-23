@@ -23,6 +23,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
     bulkUpdateTransactions,
     bulkDeleteTransactions,
     showToast,
+    requestConfirm,
   } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
 
@@ -335,13 +336,14 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
             <button
               type="button"
               disabled={selectedIds.size === 0}
-              onClick={() => {
-                if (!confirm(t.tx.bulkDeleteConfirm)) return;
-                const n = bulkDeleteTransactions(Array.from(selectedIds));
-                setSelectedIds(new Set());
-                setSelectMode(false);
-                showToast(`${t.tx.bulkUpdated}: ${n}`, 'info');
-              }}
+              onClick={() =>
+                requestConfirm(t.tx.bulkDeleteConfirm, () => {
+                  const n = bulkDeleteTransactions(Array.from(selectedIds));
+                  setSelectedIds(new Set());
+                  setSelectMode(false);
+                  showToast(`${t.tx.bulkUpdated}: ${n}`, 'info');
+                })
+              }
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/12 text-rose-500 disabled:opacity-40 text-xs font-bold cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" /> {t.tx.bulkDelete}
@@ -447,9 +449,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (confirm(t.tx.deleteConfirm)) deleteTransaction(tx.id);
-                          }}
+                          onClick={() => requestConfirm(t.tx.deleteConfirm, () => deleteTransaction(tx.id))}
                           className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-[#242D40] cursor-pointer"
                           title={t.common.delete}
                         >

@@ -67,6 +67,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     upsertQuickTemplate,
     deleteQuickTemplate,
     showToast,
+    requestConfirm,
   } = useBudget();
   const baseCur = doc.preferences.baseCurrency;
   const isDark = isDarkTheme;
@@ -312,9 +313,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm(t.templates.deleteConfirm)) deleteQuickTemplate(tpl.id);
-                }}
+                onClick={() => requestConfirm(t.templates.deleteConfirm, () => deleteQuickTemplate(tpl.id))}
                 className="pr-2.5 pl-1 py-2 opacity-40 hover:opacity-100 hover:text-rose-500 cursor-pointer"
                 aria-label={t.common.delete}
               >
@@ -711,8 +710,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
+              if (!tplTitle.trim()) {
+                showToast(lang === 'ru' ? 'Введите название шаблона' : 'Enter template name', 'error');
+                return;
+              }
               const num = evaluateAmountExpression(tplExpr);
-              if (!tplTitle.trim() || num <= 0) return;
+              if (num <= 0) {
+                showToast(lang === 'ru' ? 'Введите сумму' : 'Enter amount', 'error');
+                return;
+              }
               const acc = accounts.find((a) => a.id === tplAccId);
               const cat = allCategories.find((c) => c.id === tplCatId);
               upsertQuickTemplate({
