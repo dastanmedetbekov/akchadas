@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ReminderPlugin.class);
         registerPlugin(AppLockPlugin.class);
         registerPlugin(WidgetBridgePlugin.class);
+        registerPlugin(QrPayPlugin.class);
         super.onCreate(savedInstanceState);
 
         lockWebViewViewport();

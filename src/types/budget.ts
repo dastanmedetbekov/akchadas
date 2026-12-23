@@ -101,6 +101,7 @@ export interface SavedQrCode extends SyncEntity {
   title: string;
   kind: 'mine' | 'saved';
   payload: string;
+  person?: string;
   bankName?: string;
   color: string;
   notes?: string;
@@ -127,6 +128,7 @@ export interface BudgetPreferences {
   monthlyIncomeTarget: number;
   enableQrVault?: boolean;
   enableBusTracker?: boolean;
+  busRouteMap?: Record<string, string>;
   hideBalances?: boolean;
   enableReminders?: boolean;
   merchantRules?: Record<string, string>;

@@ -77,12 +77,18 @@ export interface WidgetBridgePlugin {
   updateWidget(options: { balanceText: string; incomeText: string; expenseText: string; hideBalances: boolean }): Promise<{ ok: boolean }>;
 }
 
+export interface QrPayPlugin {
+  shareQrImageToBank(options: { base64: string; title?: string }): Promise<{ ok: boolean }>;
+  openQrLink(options: { url: string }): Promise<{ ok: boolean }>;
+}
+
 export const NativeHttp = registerPlugin<NativeHttpPlugin>('NativeHttp');
 export const WifiSyncNative = registerPlugin<WifiSyncPlugin>('WifiSync');
 export const ShareReceiptNative = registerPlugin<ShareReceiptPlugin>('ShareReceipt');
 export const ReminderNative = registerPlugin<ReminderPlugin>('Reminder');
 export const AppLockNative = registerPlugin<AppLockPlugin>('AppLock');
 export const WidgetBridgeNative = registerPlugin<WidgetBridgePlugin>('WidgetBridge');
+export const QrPayNative = registerPlugin<QrPayPlugin>('QrPay');
 
 declare global {
   interface Window {
