@@ -19,7 +19,7 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [accountFilter, setAccountFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [monthScope, setMonthScope] = useState<'month' | 'all'>('month');
+  const [monthScope, setMonthScope] = useState<'month' | 'all'>('all');
 
   const accounts = useMemo(() => activeItems(doc.accounts), [doc.accounts]);
   const categories = useMemo(() => activeItems(doc.categories), [doc.categories]);
@@ -305,9 +305,9 @@ export const TransactionsPage: React.FC<TransactionsPageProps> = ({ onEditTx, on
                             <span className="text-sm font-semibold text-slate-900 dark:text-[#F4F6FA] truncate">
                               {tx.description}
                             </span>
-                            {tx.bankName && (
-                              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-brand-500/12 text-brand-500 text-[10px] font-bold shrink-0">
-                                {tx.bankName}
+                            {(tx.bankName || tx.receiptId) && (
+                              <span className="inline-block px-1.5 py-0.5 rounded-md bg-brand-500/12 text-brand-500 text-[10px] font-bold shrink-0">
+                                {tx.bankName || t.receipt.button}
                               </span>
                             )}
                           </div>

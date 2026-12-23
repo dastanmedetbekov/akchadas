@@ -40,6 +40,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [type, setType] = useState<TransactionType>(defaultType);
   const [amountExpr, setAmountExpr] = useState('');
   const [toAmountExpr, setToAmountExpr] = useState('');
+  const [transferFee, setTransferFee] = useState('');
   const [activeField, setActiveField] = useState<'from' | 'to'>('from');
   const [accountId, setAccountId] = useState('');
   const [toAccountId, setToAccountId] = useState('');
@@ -60,6 +61,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     if (!open) return;
     setActiveField('from');
     setShowDateInput(false);
+    setTransferFee('');
 
     if (editing && editing.id) {
       setType(editing.type);
@@ -156,6 +158,23 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       receiptId: editing?.receiptId,
       bankName: editing?.bankName,
     });
+
+    if (type === 'transfer' && !editing?.id) {
+      const feeNum = parseFloat(transferFee.replace(',', '.'));
+      if (Number.isFinite(feeNum) && feeNum > 0) {
+        upsertTransaction({
+          type: 'expense',
+          amount: Math.round(feeNum * 100) / 100,
+          currency: effectiveCurrency,
+          accountId: accountId || '',
+          categoryId: 'cat_transfer_fee',
+          date,
+          description: `${t.tx.transferFee.replace(/\s*\(.*?\)\s*/g, '').trim()} (${sourceAcc?.name || ''} → ${destAcc?.name || ''})`,
+          tags: ['transfer-fee'],
+        });
+      }
+    }
+
     showToast(editing?.id ? t.common.save : t.tx.newTransaction, 'success');
     onClose();
   };
@@ -234,6 +253,25 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             />
           )}
         </div>
+
+        {/* Optional transfer fee input */}
+        {type === 'transfer' && !editing?.id && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)]">
+            <label className="text-xs font-medium opacity-75 truncate">{t.tx.transferFee}</label>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={transferFee}
+                onChange={(e) => setTransferFee(e.target.value)}
+                placeholder={t.tx.transferFeePlaceholder}
+                className="w-24 px-2.5 py-1 rounded-lg ak-surface border border-[var(--ak-border)] text-xs font-bold text-right num-tabular focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              <span className="text-xs font-bold opacity-70">{effectiveCurrency}</span>
+            </div>
+          </div>
+        )}
 
         {/* Compact Meta Pills: Date + Note Toggle + Quick Add Account */}
         <div className="flex flex-wrap items-center gap-2">

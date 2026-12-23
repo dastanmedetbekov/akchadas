@@ -116,6 +116,20 @@ export function createDefaultCategories(ts = Date.now()): Category[] {
       updatedAt: ts,
     },
     {
+      id: 'cat_transfer_fee',
+      nameEn: 'Transfer Fees',
+      nameRu: 'Комиссия за перевод',
+      type: 'expense',
+      bucket: 'need',
+      color: '#f97316',
+      icon: 'percent',
+      keywords: [
+        'commission', 'fee', 'transfer fee', 'service fee',
+        'комиссия', 'комиссия за перевод', 'процент', 'проценты за перевод', 'проценты при переводе', 'плата за перевод',
+      ],
+      updatedAt: ts,
+    },
+    {
       id: 'cat_dining',
       nameEn: 'Dining & Coffee',
       nameRu: 'Кафе и рестораны',

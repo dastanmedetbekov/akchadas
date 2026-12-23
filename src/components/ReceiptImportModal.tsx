@@ -15,7 +15,7 @@ import { Modal } from './Modal';
 import { SelectPicker } from './SelectPicker';
 import { IconBadge } from './IconBadge';
 import { useBudget } from '../store/useBudgetStore';
-import { activeItems, suggestCategory } from '../engine/smartAnalytics';
+import { activeItems, computeAccountBalances, suggestCategory } from '../engine/smartAnalytics';
 import {
   extractPdfDataFromBase64,
   extractPdfDataFromBytes,
@@ -69,6 +69,7 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
   const [rowCategories, setRowCategories] = useState<Record<string, string>>({});
   const [stmtFilter, setStmtFilter] = useState<'all' | 'new' | 'expense' | 'income'>('all');
   const [stmtAccountId, setStmtAccountId] = useState('');
+  const [syncBalanceWithStmt, setSyncBalanceWithStmt] = useState(true);
 
   const accounts = useMemo(() => activeItems(doc.accounts).filter((a) => !a.archived), [doc.accounts]);
   const categories = useMemo(() => activeItems(doc.categories), [doc.categories]);
@@ -100,6 +101,7 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
       const matched = matchAccountForBank(stmt.bankName);
       setStmtAccountId(matched?.id || '');
       setStmtFilter('all');
+      setSyncBalanceWithStmt(true);
 
       const nextSelected = new Set<string>();
       const nextCats: Record<string, string> = {};
@@ -268,7 +270,7 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
       name: bankName,
       type: 'debit',
       currency,
-      initialBalance: 0,
+      initialBalance: !linkToSingleReceipt && statement?.openingBalance !== undefined ? statement.openingBalance : 0,
       color: bankColor,
       icon: 'landmark',
       includeInNetWorth: true,
@@ -335,6 +337,20 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
     }));
 
     const added = addTransactionsBatch(batch);
+
+    if (syncBalanceWithStmt && statement.closingBalance !== undefined && stmtAccountId) {
+      const targetAcc = accounts.find((a) => a.id === stmtAccountId);
+      if (targetAcc) {
+        const currentBal = computeAccountBalances(doc)[targetAcc.id] ?? targetAcc.initialBalance;
+        const batchNet = batch.reduce((s, tx) => s + (tx.type === 'income' ? tx.amount : -tx.amount), 0);
+        const delta = statement.closingBalance - (currentBal + batchNet);
+        upsertAccount({
+          ...targetAcc,
+          initialBalance: Math.round((targetAcc.initialBalance + delta) * 100) / 100,
+        });
+      }
+    }
+
     showToast(`${t.receipt.statementImported}: ${added}`, 'success');
     onClose();
   };
@@ -452,6 +468,21 @@ export const ReceiptImportModal: React.FC<ReceiptImportModalProps> = ({
                 </button>
               )}
             </div>
+
+            {statement.closingBalance !== undefined && stmtAccountId && (
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncBalanceWithStmt}
+                  onChange={(e) => setSyncBalanceWithStmt(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--ak-brand-500)] shrink-0"
+                />
+                <span>
+                  {t.receipt.syncBalanceWithStatement}:{' '}
+                  <strong className="num-tabular">{formatMoney(statement.closingBalance, statement.currency, lang)}</strong>
+                </span>
+              </label>
+            )}
 
             {/* Filter & Bulk selection */}
             <div className="flex flex-wrap items-center justify-between gap-2">

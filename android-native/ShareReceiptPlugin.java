@@ -91,8 +91,8 @@ public class ShareReceiptPlugin extends Plugin {
                     byte[] buf = new byte[16384];
                     int read;
                     int total = 0;
-                    // Guard against absurdly huge files (15 MB limit)
-                    while ((read = is.read(buf)) != -1 && total < 15 * 1024 * 1024) {
+                    // Guard against absurdly huge files (50 MB limit)
+                    while ((read = is.read(buf)) != -1 && total < 50 * 1024 * 1024) {
                         baos.write(buf, 0, read);
                         total += read;
                     }

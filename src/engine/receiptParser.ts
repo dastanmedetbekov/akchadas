@@ -189,7 +189,16 @@ function buildDemirStatementRow(
   let description = tranType || 'DemirBank';
   let suggestedCategoryId: string | undefined;
 
-  if (expLower.includes('manas canteen') || expLower.includes('canteen')) {
+  if (
+    expLower.includes('commission') ||
+    expLower.includes('комисси') ||
+    expLower.includes('service fee') ||
+    tranType.toLowerCase().includes('commission') ||
+    tranType.toLowerCase().includes('fee')
+  ) {
+    description = expCompact && expCompact.length <= 42 ? expCompact : tranType || 'Комиссия';
+    suggestedCategoryId = 'cat_transfer_fee';
+  } else if (expLower.includes('manas canteen') || expLower.includes('canteen')) {
     description = 'Manas Canteen';
     suggestedCategoryId = 'cat_dining';
   } else if (expLower.includes('spotify')) {
@@ -382,18 +391,18 @@ function parseDemirStatementByCoordinates(pages: PdfPositionedItem[][], currency
     const items = pages[pIdx].filter((it) => it.str.trim().length > 0);
     if (items.length === 0) continue;
 
-    // Identify row starts: left-column integer row numbers aligned near a DD-MM-YYYY or DD.MM.YYYY date
-    const rowStarts: { num: number; y: number }[] = [];
+    // Identify row starts: left-column integer row numbers (any length) aligned near a DD-MM-YYYY or DD.MM.YYYY date
+    const rowStarts: { num: number; x: number; y: number }[] = [];
     for (const it of items) {
       const s = it.str.trim();
-      if (!/^\d{1,4}$/.test(s) || it.x > pageWidth * 0.08) continue;
+      if (!/^\d+$/.test(s) || it.x > pageWidth * 0.12) continue;
       const num = parseInt(s, 10);
-      if (num < 1 || num > 9999) continue;
+      if (num < 1) continue;
       const hasDate = items.some(
         (other) => Math.abs(other.y - it.y) <= 8 && other.x > it.x && other.x <= dateMaxX + 20 && /\d{2}[.-]\d{2}[.-]\d{4}/.test(other.str)
       );
       if (hasDate) {
-        rowStarts.push({ num, y: it.y });
+        rowStarts.push({ num, x: it.x, y: it.y });
       }
     }
 
@@ -407,7 +416,7 @@ function parseDemirStatementByCoordinates(pages: PdfPositionedItem[][], currency
         .filter((it) => !/ЗАО\s*"ДЕМИР|ДЕМИР КЫРГЫЗ|ИНТЕРНЭШНЛ БАНК/i.test(it.str))
         .sort((a, b) => b.y - a.y || a.x - b.x);
 
-      const dateCol = rowItems.filter((it) => it.x > 20 && it.x <= dateMaxX).map((i) => i.str).join(' ');
+      const dateCol = rowItems.filter((it) => it.x > rowStarts[r].x + 6 && it.x <= dateMaxX).map((i) => i.str).join(' ');
       const tranTypeCol = rowItems.filter((it) => it.x > tranDateMaxX && it.x <= tranTypeMaxX).map((i) => i.str).join(' ');
       const payerCol = rowItems.filter((it) => it.x > tranTypeMaxX && it.x <= payerMaxX).map((i) => i.str).join(' ');
       const explCol = rowItems.filter((it) => it.x > payerMaxX && it.x <= explMaxX).map((i) => i.str).join(' ');
@@ -444,7 +453,7 @@ function parseDemirStatementByCoordinates(pages: PdfPositionedItem[][], currency
  */
 function parseDemirStatementByText(text: string, currency: string): StatementTransaction[] {
   const cleaned = text.replace(/\r/g, '\n');
-  const rowHeaderRe = /(?:^|\n)\s*(\d{1,4})\s+(\d{2}[.-]\d{2}[.-]\d{4})\s*\n?\s*(\d{2}:\d{2})?\s*\n?\s*(\d{2}[.-]\d{2}[.-]\d{4})\s+/g;
+  const rowHeaderRe = /(?:^|\n)\s*(\d+)\s+(\d{2}[.-]\d{2}[.-]\d{4})\s*\n?\s*(\d{2}:\d{2})?\s*\n?\s*(\d{2}[.-]\d{2}[.-]\d{4})\s+/g;
 
   const matches: { index: number; end: number; num: number; date: string; time?: string }[] = [];
   let m: RegExpExecArray | null;
@@ -564,7 +573,7 @@ function parseGenericStatementByText(text: string): ParsedStatement | null {
     let desc = line
       .replace(dm[0], ' ')
       .replace(preferred[0], ' ')
-      .replace(/^\s*\d{1,4}\s+/, '')
+      .replace(/^\s*\d+\s+/, '')
       .replace(/\s+/g, ' ')
       .trim();
     desc = cleanLine(desc) || bankName;

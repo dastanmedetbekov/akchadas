@@ -17,6 +17,7 @@ import type {
   Transaction,
 } from '../types/budget';
 import {
+  createDefaultCategories,
   createDefaultSyncSettings,
   createEmptyDocument,
   uid,
@@ -157,8 +158,16 @@ interface BudgetContextValue {
 const BudgetContext = createContext<BudgetContextValue | null>(null);
 
 function normalizeDocPrefs(doc: BudgetDocument): BudgetDocument {
+  const existingCats = Array.isArray(doc.categories) ? doc.categories : [];
+  const hasTransferFee = existingCats.some((c) => c.id === 'cat_transfer_fee');
+  let categories = existingCats;
+  if (!hasTransferFee) {
+    const feeCat = createDefaultCategories(Date.now()).find((c) => c.id === 'cat_transfer_fee');
+    if (feeCat) categories = [...existingCats, feeCat];
+  }
   return {
     ...doc,
+    categories,
     preferences: {
       ...doc.preferences,
       theme: normalizeTheme(doc.preferences?.theme),

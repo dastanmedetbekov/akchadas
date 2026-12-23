@@ -46,6 +46,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   const [type, setType] = useState<AccountType>('cash');
   const [currency, setCurrency] = useState(baseCur);
   const [initialBalance, setInitialBalance] = useState('0');
+  const [targetCurrentBalance, setTargetCurrentBalance] = useState('');
   const [creditLimit, setCreditLimit] = useState('');
   const [icon, setIcon] = useState('landmark');
   const [color, setColor] = useState('#10b981');
@@ -78,6 +79,8 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       setType(acc.type);
       setCurrency(acc.currency);
       setInitialBalance(String(acc.initialBalance));
+      const curBal = balances[acc.id] ?? acc.initialBalance;
+      setTargetCurrentBalance(String(Math.round(curBal * 100) / 100));
       setCreditLimit(acc.creditLimit ? String(acc.creditLimit) : '');
       setIcon(acc.icon || 'landmark');
       setColor(acc.color);
@@ -88,6 +91,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       setType('cash');
       setCurrency(baseCur);
       setInitialBalance('0');
+      setTargetCurrentBalance('');
       setCreditLimit('');
       setIcon('landmark');
       setColor('#10b981');
@@ -99,12 +103,21 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    let computedInitial = parseFloat(initialBalance.replace(',', '.')) || 0;
+    if (editing && targetCurrentBalance.trim() !== '') {
+      const parsedTarget = parseFloat(targetCurrentBalance.replace(',', '.'));
+      if (Number.isFinite(parsedTarget)) {
+        const oldCurrent = balances[editing.id] ?? editing.initialBalance;
+        const txDelta = oldCurrent - editing.initialBalance;
+        computedInitial = Math.round((parsedTarget - txDelta) * 100) / 100;
+      }
+    }
     upsertAccount({
       id: editing?.id,
       name: name.trim(),
       type,
       currency,
-      initialBalance: parseFloat(initialBalance.replace(',', '.')) || 0,
+      initialBalance: computedInitial,
       creditLimit: type === 'credit' ? parseFloat(creditLimit.replace(',', '.')) || 0 : undefined,
       icon,
       color,
@@ -327,16 +340,32 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">{t.accounts.initialBalance}</label>
-              <input
-                type="number"
-                step="any"
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-900 dark:text-[#F4F6FA] num-tabular"
-              />
-            </div>
+            {editing ? (
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  {t.accounts.setCurrentBalance}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={targetCurrentBalance}
+                  onChange={(e) => setTargetCurrentBalance(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm font-bold num-tabular focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+                <p className="text-[11px] opacity-60 mt-1">{t.accounts.currentBalanceHint}</p>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">{t.accounts.initialBalance}</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-sm font-bold num-tabular focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+            )}
             {type === 'credit' && (
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">{t.accounts.creditLimit}</label>
