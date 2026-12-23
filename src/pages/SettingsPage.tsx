@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Brain,
+  Bus,
   Check,
   ChevronRight,
   Globe,
@@ -20,10 +21,11 @@ import { CURRENCIES, getCategoryName } from '../i18n';
 import { Modal } from '../components/Modal';
 import { SyncPage } from './SyncPage';
 import { SmartPage } from './SmartPage';
-import type { AccentColor, AccountsSubTab, BudgetBucket, SettingsSubView, ThemeMode } from '../types/budget';
+import type { AccentColor, AccountsSubTab, ActiveTab, BudgetBucket, SettingsSubView, ThemeMode } from '../types/budget';
 
 interface SettingsPageProps {
   onOpenGoalsDebts?: (sub: AccountsSubTab) => void;
+  onNavigateTab?: (tab: ActiveTab) => void;
 }
 
 const THEME_PRESETS: { id: ThemeMode; bg: string; surface: string; border: string; text: string }[] = [
@@ -44,7 +46,7 @@ const ACCENT_PRESETS: { id: AccentColor; swatch: string }[] = [
   { id: 'mono', swatch: '#71717A' },
 ];
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts, onNavigateTab }) => {
   const {
     doc,
     t,
@@ -278,6 +280,66 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenGoalsDebts }) 
                 </button>
               );
             })}
+          </div>
+        </div>
+      </div>
+
+      {/* Optional Modules (OFF by default, opt-in per user) */}
+      <div className="ak-card p-5 rounded-3xl space-y-3 min-w-0">
+        <h3 className="font-bold text-sm">{t.settings.modulesSection}</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-brand-500/12 text-brand-500 flex items-center justify-center shrink-0">
+                <QrCode className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{t.settings.enableQrVault}</div>
+                <div className="text-[11px] opacity-65 mt-0.5">{t.settings.enableQrVaultDesc}</div>
+                {doc.preferences.enableQrVault && onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('qrVault')}
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-500 hover:underline cursor-pointer"
+                  >
+                    {t.settings.openModule} <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(doc.preferences.enableQrVault)}
+              onChange={(e) => updatePreferences({ enableQrVault: e.target.checked })}
+              className="w-5 h-5 mt-0.5 accent-[var(--ak-brand-500)] cursor-pointer shrink-0"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-2xl ak-surface-alt border border-[var(--ak-border)] flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/12 text-sky-500 flex items-center justify-center shrink-0">
+                <Bus className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold">{t.settings.enableBusTracker}</div>
+                <div className="text-[11px] opacity-65 mt-0.5">{t.settings.enableBusTrackerDesc}</div>
+                {doc.preferences.enableBusTracker && onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('buses')}
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-500 hover:underline cursor-pointer"
+                  >
+                    {t.settings.openModule} <ChevronRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(doc.preferences.enableBusTracker)}
+              onChange={(e) => updatePreferences({ enableBusTracker: e.target.checked })}
+              className="w-5 h-5 mt-0.5 accent-[var(--ak-brand-500)] cursor-pointer shrink-0"
+            />
           </div>
         </div>
       </div>

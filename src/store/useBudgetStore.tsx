@@ -11,6 +11,7 @@ import type {
   LocalSyncSettings,
   RecurrenceFrequency,
   RecurringRule,
+  SavedQrCode,
   SavingsGoal,
   SyncLogEntry,
   ThemeMode,
@@ -134,13 +135,15 @@ interface BudgetContextValue {
   autoFillBudgetsFromAverage: (targetMonth: string) => number;
   upsertRecurring: (rule: Omit<RecurringRule, 'id' | 'updatedAt'> & { id?: string }) => void;
   deleteRecurring: (id: string) => void;
-  markRecurringPaid: (id: string) => void;
+  markRecurringPaid: (id: string, override?: { amount?: number; accountId?: string; currency?: string }) => void;
   upsertGoal: (goal: Omit<SavingsGoal, 'id' | 'updatedAt'> & { id?: string }) => void;
   deleteGoal: (id: string) => void;
   contributeToGoal: (goalId: string, amount: number, fromAccountId?: string) => void;
   upsertDebt: (debt: Omit<DebtItem, 'id' | 'updatedAt'> & { id?: string }) => void;
   deleteDebt: (id: string) => void;
   recordDebtPayment: (debtId: string, amount: number) => void;
+  upsertSavedQr: (qr: Omit<SavedQrCode, 'id' | 'updatedAt'> & { id?: string }) => SavedQrCode;
+  deleteSavedQr: (id: string) => void;
   updatePreferences: (patch: Partial<BudgetPreferences>) => void;
   refreshExchangeRates: () => Promise<boolean>;
 
@@ -168,6 +171,7 @@ function normalizeDocPrefs(doc: BudgetDocument): BudgetDocument {
   return {
     ...doc,
     categories,
+    savedQrs: Array.isArray(doc.savedQrs) ? doc.savedQrs : [],
     preferences: {
       ...doc.preferences,
       theme: normalizeTheme(doc.preferences?.theme),
@@ -615,20 +619,27 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const markRecurringPaid = useCallback(
-    (id: string) => {
+    (id: string, override?: { amount?: number; accountId?: string; currency?: string }) => {
       const rule = docRef.current.recurring.find((r) => r.id === id && !r.deleted);
       if (!rule) return;
       const now = Date.now();
       const today = todayIso();
+      const payAmount = override?.amount && override.amount > 0 ? override.amount : rule.amount;
+      const payAccountId = override?.accountId !== undefined ? override.accountId : rule.accountId;
+      const payCurrency = override?.currency || rule.currency;
       const newTx: Transaction = {
         id: uid('tx'),
         type: rule.type,
-        amount: rule.amount,
-        currency: rule.currency,
-        accountId: rule.accountId,
+        amount: Math.round(payAmount * 100) / 100,
+        currency: payCurrency,
+        accountId: payAccountId,
         categoryId: rule.categoryId,
         date: today,
         description: rule.title,
+        notes:
+          override?.currency && override.currency !== rule.currency
+            ? `${rule.amount} ${rule.currency}`
+            : undefined,
         tags: ['recurring'],
         recurringId: rule.id,
         updatedAt: now,
@@ -751,9 +762,38 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ...prev,
         debts: prev.debts.map((d) => {
           if (d.id !== debtId) return d;
-          const nextPaid = Math.min(d.totalAmount, d.paidAmount + amount);
+          const nextPaid = Math.min(d.totalAmount, Math.round((d.paidAmount + amount) * 100) / 100);
           return { ...d, paidAmount: nextPaid, settled: nextPaid >= d.totalAmount, updatedAt: now };
         }),
+      }));
+    },
+    [updateDoc]
+  );
+
+  const upsertSavedQr = useCallback(
+    (qr: Omit<SavedQrCode, 'id' | 'updatedAt'> & { id?: string }): SavedQrCode => {
+      const now = Date.now();
+      const id = qr.id || uid('qr');
+      const full: SavedQrCode = { ...qr, id, updatedAt: now, deleted: false };
+      updateDoc((prev) => {
+        const list = Array.isArray(prev.savedQrs) ? prev.savedQrs : [];
+        const exists = list.some((x) => x.id === id);
+        return {
+          ...prev,
+          savedQrs: exists ? list.map((x) => (x.id === id ? full : x)) : [full, ...list],
+        };
+      });
+      return full;
+    },
+    [updateDoc]
+  );
+
+  const deleteSavedQr = useCallback(
+    (id: string) => {
+      const now = Date.now();
+      updateDoc((prev) => ({
+        ...prev,
+        savedQrs: (prev.savedQrs || []).map((x) => (x.id === id ? { ...x, deleted: true, updatedAt: now } : x)),
       }));
     },
     [updateDoc]
@@ -1037,6 +1077,8 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     upsertDebt,
     deleteDebt,
     recordDebtPayment,
+    upsertSavedQr,
+    deleteSavedQr,
     updatePreferences,
     refreshExchangeRates,
     updateSyncSettings,

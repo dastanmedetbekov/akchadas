@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, CreditCard, Edit3, HandCoins, Plus, Target, Trash2, Wallet } from 'lucide-react';
+import { ArrowRightLeft, CalendarClock, CreditCard, Edit3, HandCoins, Plus, Target, Trash2, Wallet } from 'lucide-react';
 import { ACCOUNT_ICON_KEYS, IconBadge } from '../components/IconBadge';
 import { SelectPicker } from '../components/SelectPicker';
 import { GoalsRecurringPage } from './GoalsRecurringPage';
@@ -37,6 +37,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
 
   const accounts = useMemo(() => activeItems(doc.accounts), [doc.accounts]);
   const openDebtsCount = useMemo(() => activeItems(doc.debts).filter((d) => !d.settled).length, [doc.debts]);
+  const activeSubsCount = useMemo(() => activeItems(doc.recurring).filter((r) => r.active).length, [doc.recurring]);
   const balances = useMemo(() => computeAccountBalances(doc), [doc]);
   const netWorth = useMemo(() => computeNetWorth(doc), [doc]);
 
@@ -136,6 +137,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
             [
               { id: 'accounts', label: t.accounts.title, icon: CreditCard },
               { id: 'debts', label: t.goals.tabDebts, icon: HandCoins, badge: openDebtsCount },
+              { id: 'recurring', label: t.goals.tabRecurring, icon: CalendarClock, badge: activeSubsCount },
               { id: 'goals', label: t.goals.tabGoals, icon: Target },
             ] as { id: AccountsSubTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[]
           ).map((item) => {
@@ -186,6 +188,7 @@ export const AccountsPage: React.FC<AccountsPageProps> = ({
       </div>
 
       {subTab === 'debts' && <GoalsRecurringPage mode="debts" />}
+      {subTab === 'recurring' && <GoalsRecurringPage mode="recurring" />}
       {subTab === 'goals' && <GoalsRecurringPage mode="goals" />}
 
       {subTab === 'accounts' && (

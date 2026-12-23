@@ -97,6 +97,15 @@ export interface DebtItem extends SyncEntity {
   settled: boolean;
 }
 
+export interface SavedQrCode extends SyncEntity {
+  title: string;
+  kind: 'mine' | 'saved';
+  payload: string;
+  bankName?: string;
+  color: string;
+  notes?: string;
+}
+
 export interface BudgetPreferences {
   language: Language;
   theme: ThemeMode;
@@ -105,6 +114,8 @@ export interface BudgetPreferences {
   exchangeRates: Record<string, number>;
   ratesUpdatedAt?: number;
   monthlyIncomeTarget: number;
+  enableQrVault?: boolean;
+  enableBusTracker?: boolean;
   ruleTargets: {
     need: number;
     want: number;
@@ -163,6 +174,7 @@ export interface BudgetDocument {
   recurring: RecurringRule[];
   goals: SavingsGoal[];
   debts: DebtItem[];
+  savedQrs?: SavedQrCode[];
 }
 
 export interface QRTransferBundle {
@@ -187,6 +199,6 @@ export interface SharedReceiptPayload {
   text?: string;
 }
 
-export type ActiveTab = 'dashboard' | 'transactions' | 'budget' | 'accounts' | 'settings';
-export type AccountsSubTab = 'accounts' | 'debts' | 'goals';
-export type SettingsSubView = 'hub' | 'sync' | 'smart';
+export type ActiveTab = 'dashboard' | 'transactions' | 'budget' | 'accounts' | 'settings' | 'qrVault' | 'buses';
+export type AccountsSubTab = 'accounts' | 'debts' | 'recurring' | 'goals';
+export type SettingsSubView = 'hub' | 'sync' | 'smart' | 'qrVault' | 'buses';

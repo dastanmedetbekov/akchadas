@@ -40,7 +40,14 @@ export const Layout: React.FC<LayoutProps> = ({
     { id: 'settings', label: t.nav.settings, icon: Settings },
   ];
 
-  const showMonthPicker = activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'budget';
+  const showMonthPicker =
+    activeTab === 'dashboard' || activeTab === 'transactions' || activeTab === 'budget' || activeTab === 'buses';
+  const headerTitle =
+    activeTab === 'qrVault'
+      ? t.qrVault.title
+      : activeTab === 'buses'
+      ? t.buses.title
+      : navItems.find((n) => n.id === activeTab)?.label;
 
   return (
     <div
@@ -136,7 +143,7 @@ export const Layout: React.FC<LayoutProps> = ({
               </div>
             ) : (
               <div className="font-extrabold text-base tracking-tight truncate">
-                {navItems.find((n) => n.id === activeTab)?.label}
+                {headerTitle}
               </div>
             )}
 

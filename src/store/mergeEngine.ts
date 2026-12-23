@@ -37,6 +37,7 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
   const recurring = mergeEntityList(local.recurring || [], remote.recurring || []);
   const goals = mergeEntityList(local.goals || [], remote.goals || []);
   const debts = mergeEntityList(local.debts || [], remote.debts || []);
+  const savedQrs = mergeEntityList(local.savedQrs || [], remote.savedQrs || []);
 
   const preferences =
     (remote.preferences?.updatedAt || 0) > (local.preferences?.updatedAt || 0)
@@ -55,6 +56,7 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
     recurring: recurring.merged,
     goals: goals.merged,
     debts: debts.merged,
+    savedQrs: savedQrs.merged,
   };
 
   return {
@@ -66,7 +68,8 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
       budgets.added +
       recurring.added +
       goals.added +
-      debts.added,
+      debts.added +
+      savedQrs.added,
     updatedCount:
       accounts.updated +
       categories.updated +
@@ -74,7 +77,8 @@ export function mergeBudgetDocuments(local: BudgetDocument, remote: BudgetDocume
       budgets.updated +
       recurring.updated +
       goals.updated +
-      debts.updated,
+      debts.updated +
+      savedQrs.updated,
   };
 }
 

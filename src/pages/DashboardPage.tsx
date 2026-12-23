@@ -13,10 +13,12 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
+  Bus,
   CreditCard,
   Flame,
   PiggyBank,
   Plus,
+  QrCode,
   Receipt,
   TrendingDown,
   TrendingUp,
@@ -210,6 +212,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </span>
         </button>
       </div>
+
+      {/* Optional module shortcuts (only visible when enabled in Settings) */}
+      {(doc.preferences.enableQrVault || doc.preferences.enableBusTracker) && (
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {doc.preferences.enableQrVault && (
+            <button
+              onClick={() => onNavigate('qrVault')}
+              className="ak-card inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl hover:border-brand-500/40 text-xs font-bold cursor-pointer"
+            >
+              <QrCode className="w-4 h-4 text-brand-500" />
+              <span>{t.qrVault.title}</span>
+            </button>
+          )}
+          {doc.preferences.enableBusTracker && (
+            <button
+              onClick={() => onNavigate('buses')}
+              className="ak-card inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl hover:border-brand-500/40 text-xs font-bold cursor-pointer"
+            >
+              <Bus className="w-4 h-4 text-sky-500" />
+              <span>{t.buses.title}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Horizontal Accounts Strip (or clean add CTA when empty) */}
       {accounts.length > 0 ? (

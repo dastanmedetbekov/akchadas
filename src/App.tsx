@@ -9,6 +9,8 @@ import { TransactionsPage } from './pages/TransactionsPage';
 import { BudgetPage } from './pages/BudgetPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { QrVaultPage } from './pages/QrVaultPage';
+import { BusTrackerPage } from './pages/BusTrackerPage';
 import { ShareReceiptNative } from './engine/sync/platform';
 import type { AccountsSubTab, ActiveTab, SharedReceiptPayload, Transaction, TransactionType } from './types/budget';
 
@@ -124,8 +126,11 @@ const AppContent: React.FC = () => {
             setAccountsSubTab(sub);
             setActiveTab('accounts');
           }}
+          onNavigateTab={setActiveTab}
         />
       )}
+      {activeTab === 'qrVault' && <QrVaultPage />}
+      {activeTab === 'buses' && <BusTrackerPage onEditTx={openEditTx} />}
 
       <TransactionModal
         open={txModalOpen}

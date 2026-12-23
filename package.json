@@ -1,7 +1,7 @@
 {
   "name": "akchadas",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "akchadas — Smart cross-platform personal budget manager for Linux & Android (KGS / Kyrgyzstani Som) with receipt sharing, Git, Wi-Fi LAN, and QR sync",
   "type": "module",
   "scripts": {

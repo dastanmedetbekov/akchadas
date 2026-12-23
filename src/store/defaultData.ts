@@ -269,6 +269,8 @@ export function createEmptyDocument(lang: Language = 'ru', baseCurrency = 'KGS')
         TRY: 2.5,
       },
       monthlyIncomeTarget: 0,
+      enableQrVault: false,
+      enableBusTracker: false,
       ruleTargets: { need: 50, want: 30, savings: 20 },
       updatedAt: ts,
     },
@@ -279,6 +281,7 @@ export function createEmptyDocument(lang: Language = 'ru', baseCurrency = 'KGS')
     recurring: [],
     goals: [],
     debts: [],
+    savedQrs: [],
   };
 }
 
