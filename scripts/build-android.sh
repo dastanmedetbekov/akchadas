@@ -90,6 +90,13 @@ if 'android:launchMode="singleTask"' not in txt:
         1,
     )
 
+if 'android:windowSoftInputMode=' not in txt:
+    txt = txt.replace(
+        'android:name=".MainActivity"',
+        'android:name=".MainActivity"\n            android:windowSoftInputMode="adjustResize"',
+        1,
+    )
+
 share_filters = """            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

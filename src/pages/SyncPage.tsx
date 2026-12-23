@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  AlertCircle,
   Camera,
   CheckCircle2,
   Copy,
@@ -15,6 +16,7 @@ import {
   QrCode,
   RefreshCw,
   RotateCcw,
+  Save,
   ShieldCheck,
   Smartphone,
   Upload,
@@ -22,10 +24,10 @@ import {
 } from 'lucide-react';
 import { useBudget } from '../store/useBudgetStore';
 import { encodeQRBundle } from '../engine/sync/qrPayload';
-import { testGitConnection } from '../engine/sync/gitSync';
+import { normalizeGitRepoUrl, testGitConnection } from '../engine/sync/gitSync';
 import { generateToken } from '../store/defaultData';
 import { QRScannerModal } from '../components/QRScannerModal';
-import type { BudgetDocument, QRTransferBundle } from '../types/budget';
+import type { BudgetDocument, GitSyncConfig, QRTransferBundle } from '../types/budget';
 
 export const SyncPage: React.FC = () => {
   const {
@@ -51,6 +53,65 @@ export const SyncPage: React.FC = () => {
   const [showToken, setShowToken] = useState(false);
   const [testingGit, setTestingGit] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [formRev, setFormRev] = useState(0);
+  const [gitStatus, setGitStatus] = useState<{
+    tone: 'idle' | 'working' | 'success' | 'error';
+    text: string;
+  }>({ tone: 'idle', text: '' });
+
+  const gitRepoRef = useRef<HTMLInputElement | null>(null);
+  const gitBranchRef = useRef<HTMLInputElement | null>(null);
+  const gitUserRef = useRef<HTMLInputElement | null>(null);
+  const gitTokenRef = useRef<HTMLInputElement | null>(null);
+  const gitPassRef = useRef<HTMLInputElement | null>(null);
+  const wifiPeerUrlRef = useRef<HTMLInputElement | null>(null);
+  const wifiPeerTokenRef = useRef<HTMLInputElement | null>(null);
+
+  const commitGitFields = (): GitSyncConfig => {
+    const rawRepo = gitRepoRef.current?.value ?? syncSettings.git.repoUrl;
+    const normalizedRepo = normalizeGitRepoUrl(rawRepo);
+    if (gitRepoRef.current && normalizedRepo !== gitRepoRef.current.value) {
+      gitRepoRef.current.value = normalizedRepo;
+    }
+    const nextGit: GitSyncConfig = {
+      ...syncSettings.git,
+      enabled: Boolean(normalizedRepo),
+      repoUrl: normalizedRepo,
+      branch: (gitBranchRef.current?.value ?? syncSettings.git.branch).trim() || 'main',
+      username: (gitUserRef.current?.value ?? syncSettings.git.username).trim(),
+      token: (gitTokenRef.current?.value ?? syncSettings.git.token).trim(),
+      encryptionPassphrase: gitPassRef.current?.value ?? syncSettings.git.encryptionPassphrase,
+    };
+    updateSyncSettings((prev) => ({
+      ...prev,
+      git: {
+        ...prev.git,
+        enabled: nextGit.enabled,
+        repoUrl: nextGit.repoUrl,
+        branch: nextGit.branch,
+        username: nextGit.username,
+        token: nextGit.token,
+        encryptionPassphrase: nextGit.encryptionPassphrase,
+      },
+    }));
+    return nextGit;
+  };
+
+  const commitWifiPeerFields = () => {
+    const peerUrl = (wifiPeerUrlRef.current?.value ?? syncSettings.wifi.peerUrl).trim();
+    const peerToken = (wifiPeerTokenRef.current?.value ?? syncSettings.wifi.peerToken).trim();
+    updateSyncSettings((prev) => ({
+      ...prev,
+      wifi: {
+        ...prev.wifi,
+        peerUrl,
+        peerToken,
+      },
+    }));
+    return { peerUrl, peerToken };
+  };
+
+  const lastGitLog = syncSettings.logs?.find((l) => l.channel === 'git');
 
   const [includeGit, setIncludeGit] = useState(true);
   const [includeWifi, setIncludeWifi] = useState(true);
@@ -126,6 +187,7 @@ export const SyncPage: React.FC = () => {
           }
         : prev.wifi,
     }));
+    setFormRev((r) => r + 1);
     if (bundle.prefs?.baseCurrency) {
       updatePreferences({ baseCurrency: bundle.prefs.baseCurrency });
     }
@@ -408,15 +470,18 @@ export const SyncPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div key={`git-form-${formRev}`} className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div className="md:col-span-2">
               <label className="block text-xs font-medium text-slate-500 mb-1">{t.sync.repoUrl}</label>
               <input
-                type="url"
-                value={syncSettings.git.repoUrl}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({ ...prev, git: { ...prev.git, repoUrl: e.target.value } }))
-                }
+                ref={gitRepoRef}
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.git.repoUrl}
+                onBlur={() => commitGitFields()}
                 placeholder={t.sync.repoUrlPlaceholder}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm font-mono"
               />
@@ -425,11 +490,14 @@ export const SyncPage: React.FC = () => {
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">{t.sync.branch}</label>
               <input
+                ref={gitBranchRef}
                 type="text"
-                value={syncSettings.git.branch}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({ ...prev, git: { ...prev.git, branch: e.target.value } }))
-                }
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.git.branch}
+                onBlur={() => commitGitFields()}
                 placeholder="main"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm font-mono"
               />
@@ -438,11 +506,14 @@ export const SyncPage: React.FC = () => {
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1">{t.sync.username}</label>
               <input
+                ref={gitUserRef}
                 type="text"
-                value={syncSettings.git.username}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({ ...prev, git: { ...prev.git, username: e.target.value } }))
-                }
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.git.username}
+                onBlur={() => commitGitFields()}
                 placeholder="github-username"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm"
               />
@@ -452,11 +523,14 @@ export const SyncPage: React.FC = () => {
               <label className="block text-xs font-medium text-slate-500 mb-1">{t.sync.token}</label>
               <div className="relative">
                 <input
+                  ref={gitTokenRef}
                   type={showToken ? 'text' : 'password'}
-                  value={syncSettings.git.token}
-                  onChange={(e) =>
-                    updateSyncSettings((prev) => ({ ...prev, git: { ...prev.git, token: e.target.value } }))
-                  }
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  defaultValue={syncSettings.git.token}
+                  onBlur={() => commitGitFields()}
                   placeholder={t.sync.tokenPlaceholder}
                   className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm font-mono"
                 />
@@ -475,14 +549,14 @@ export const SyncPage: React.FC = () => {
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> {t.sync.encryptionPassphrase}
               </label>
               <input
+                ref={gitPassRef}
                 type="password"
-                value={syncSettings.git.encryptionPassphrase}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({
-                    ...prev,
-                    git: { ...prev.git, encryptionPassphrase: e.target.value },
-                  }))
-                }
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.git.encryptionPassphrase}
+                onBlur={() => commitGitFields()}
                 placeholder="••••••••"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm"
               />
@@ -509,8 +583,44 @@ export const SyncPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
-              onClick={() => runGitSync()}
-              disabled={isSyncing || !syncSettings.git.repoUrl}
+              type="button"
+              onClick={async () => {
+                const cfg = commitGitFields();
+                if (!cfg.repoUrl) {
+                  const msg =
+                    lang === 'ru'
+                      ? 'Укажите URL Git-репозитория (например, user/repo или https://github.com/user/repo.git)'
+                      : 'Enter Git repository URL (e.g. user/repo or https://github.com/user/repo.git)';
+                  setGitStatus({ tone: 'error', text: msg });
+                  showToast(msg, 'error');
+                  gitRepoRef.current?.focus();
+                  return;
+                }
+                if (!cfg.token) {
+                  const msg =
+                    lang === 'ru'
+                      ? 'Укажите Git токен (Personal Access Token)'
+                      : 'Enter Git Personal Access Token';
+                  setGitStatus({ tone: 'error', text: msg });
+                  showToast(msg, 'error');
+                  gitTokenRef.current?.focus();
+                  return;
+                }
+                setGitStatus({
+                  tone: 'working',
+                  text: lang === 'ru' ? 'Синхронизация с Git...' : 'Syncing with Git...',
+                });
+                const ok = await runGitSync({ cfgOverride: cfg });
+                if (ok) {
+                  setGitStatus({
+                    tone: 'success',
+                    text: lang === 'ru' ? 'Git успешно синхронизирован' : 'Git synced successfully',
+                  });
+                } else {
+                  setGitStatus({ tone: 'idle', text: '' });
+                }
+              }}
+              disabled={isSyncing}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-on-brand text-sm font-bold shadow-lg cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
@@ -518,28 +628,107 @@ export const SyncPage: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={async () => {
+                const cfg = commitGitFields();
+                if (!cfg.repoUrl) {
+                  const msg =
+                    lang === 'ru'
+                      ? 'Укажите URL Git-репозитория (например, user/repo или https://github.com/user/repo.git)'
+                      : 'Enter Git repository URL (e.g. user/repo or https://github.com/user/repo.git)';
+                  setGitStatus({ tone: 'error', text: msg });
+                  showToast(msg, 'error');
+                  gitRepoRef.current?.focus();
+                  return;
+                }
                 setTestingGit(true);
-                const res = await testGitConnection(syncSettings.git);
+                setGitStatus({
+                  tone: 'working',
+                  text: lang === 'ru' ? 'Проверка подключения к Git...' : 'Testing Git connection...',
+                });
+                const res = await testGitConnection(cfg);
                 setTestingGit(false);
                 addSyncLog('git', res.ok ? 'success' : 'error', res.message);
+                setGitStatus({ tone: res.ok ? 'success' : 'error', text: res.message });
                 showToast(res.message, res.ok ? 'success' : 'error');
               }}
-              disabled={testingGit || !syncSettings.git.repoUrl}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold cursor-pointer"
+              disabled={testingGit || isSyncing}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-sm font-semibold cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               {testingGit ? t.common.loading : t.sync.testGit}
             </button>
 
             <button
-              onClick={() => setTab('qr')}
+              type="button"
+              onClick={() => {
+                const cfg = commitGitFields();
+                const msg =
+                  cfg.repoUrl || cfg.token
+                    ? lang === 'ru'
+                      ? 'Настройки Git сохранены'
+                      : 'Git settings saved'
+                    : lang === 'ru'
+                    ? 'Поля Git пустые'
+                    : 'Git fields are empty';
+                setGitStatus({ tone: cfg.repoUrl || cfg.token ? 'success' : 'idle', text: msg });
+                showToast(msg, cfg.repoUrl || cfg.token ? 'success' : 'info');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              {t.common.save}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                commitGitFields();
+                setTab('qr');
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 text-xs font-semibold cursor-pointer"
             >
               <QrCode className="w-4 h-4" />
               {t.sync.tabQr}
             </button>
           </div>
+
+          {(gitStatus.tone !== 'idle' || lastGitLog) && (() => {
+            const activeTone =
+              gitStatus.tone !== 'idle'
+                ? gitStatus.tone
+                : lastGitLog?.status === 'error'
+                ? 'error'
+                : 'success';
+            const activeText = gitStatus.tone !== 'idle' ? gitStatus.text : lastGitLog?.message || '';
+            const activeTime =
+              gitStatus.tone === 'idle' && lastGitLog
+                ? new Date(lastGitLog.timestamp).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US')
+                : '';
+            return (
+              <div
+                className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 break-words ${
+                  activeTone === 'error'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                    : activeTone === 'success'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                }`}
+              >
+                {activeTone === 'error' ? (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                ) : activeTone === 'working' ? (
+                  <RefreshCw className="w-4 h-4 shrink-0 mt-0.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="font-semibold break-words">{activeText}</div>
+                  {activeTime && <div className="opacity-70 text-[11px]">{activeTime}</div>}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -627,17 +816,20 @@ export const SyncPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="p-5 rounded-2xl ak-card space-y-4 min-w-0">
+          <div key={`wifi-peer-form-${formRev}`} className="p-5 rounded-2xl ak-card space-y-4 min-w-0">
             <h3 className="font-bold text-base text-slate-900 dark:text-white">{t.sync.peerSection}</h3>
 
             <div>
               <label className="block text-xs text-slate-500 mb-1">{t.sync.peerUrl}</label>
               <input
-                type="url"
-                value={syncSettings.wifi.peerUrl}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({ ...prev, wifi: { ...prev.wifi, peerUrl: e.target.value } }))
-                }
+                ref={wifiPeerUrlRef}
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.wifi.peerUrl}
+                onBlur={() => commitWifiPeerFields()}
                 placeholder={t.sync.peerUrlPlaceholder}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm font-mono"
               />
@@ -646,11 +838,14 @@ export const SyncPage: React.FC = () => {
             <div>
               <label className="block text-xs text-slate-500 mb-1">{t.sync.peerToken}</label>
               <input
+                ref={wifiPeerTokenRef}
                 type="password"
-                value={syncSettings.wifi.peerToken}
-                onChange={(e) =>
-                  updateSyncSettings((prev) => ({ ...prev, wifi: { ...prev.wifi, peerToken: e.target.value } }))
-                }
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={syncSettings.wifi.peerToken}
+                onBlur={() => commitWifiPeerFields()}
                 placeholder="••••••••"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-[#181E28] border border-slate-200 dark:border-white/10 text-slate-900 dark:text-[#F4F6FA] text-sm font-mono"
               />
@@ -658,8 +853,19 @@ export const SyncPage: React.FC = () => {
 
             <div className="flex gap-2">
               <button
-                onClick={() => runWifiPeerSync()}
-                disabled={isSyncing || !syncSettings.wifi.peerUrl}
+                onClick={() => {
+                  const { peerUrl, peerToken } = commitWifiPeerFields();
+                  if (!peerUrl) {
+                    showToast(
+                      lang === 'ru' ? 'Укажите адрес устройства в Wi-Fi сети' : 'Enter Wi-Fi peer address',
+                      'error'
+                    );
+                    wifiPeerUrlRef.current?.focus();
+                    return;
+                  }
+                  runWifiPeerSync(peerUrl, peerToken);
+                }}
+                disabled={isSyncing}
                 className="flex-1 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-on-brand text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />

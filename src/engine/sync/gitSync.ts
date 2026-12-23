@@ -21,6 +21,52 @@ export interface GitSyncResult {
   message: string;
 }
 
+export function normalizeGitRepoUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(trimmed)) {
+    return `https://github.com/${trimmed.replace(/\.git$/, '')}.git`;
+  }
+  return trimmed;
+}
+
+function friendlyGitError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const low = raw.toLowerCase();
+  if (low.includes('401') || low.includes('authentication failed') || low.includes('invalid credentials')) {
+    return 'Auth failed (401): check Git username and Personal Access Token';
+  }
+  if (low.includes('403') || low.includes('permission') || low.includes('forbidden')) {
+    return 'Permission denied (403): ensure token has repository Contents read/write (repo) scope';
+  }
+  if (low.includes('404') || low.includes('repository not found')) {
+    return 'Repository not found (404): check Repo URL and token access';
+  }
+  if (low.includes('timeout') || low.includes('timed out')) {
+    return 'Connection timed out: check internet connection and try again';
+  }
+  if (low.includes('failed to fetch') || low.includes('network') || low.includes('unable to resolve host')) {
+    return `Network error: ${raw}`;
+  }
+  return raw;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 function createIsomorphicHttpClient(useNativePlugin: boolean) {
   return {
     async request({
@@ -53,12 +99,16 @@ function createIsomorphicHttpClient(useNativePlugin: boolean) {
 
       if (useNativePlugin) {
         const bodyBase64 = bodyBytes && bodyBytes.length > 0 ? Buffer.from(bodyBytes).toString('base64') : undefined;
-        const res = await NativeHttp.request({
-          url,
-          method,
-          headers,
-          bodyBase64,
-        });
+        const res = await withTimeout(
+          NativeHttp.request({
+            url,
+            method,
+            headers,
+            bodyBase64,
+          }),
+          35_000,
+          'Git HTTP request'
+        );
         const respBuf = res.bodyBase64 ? Buffer.from(res.bodyBase64, 'base64') : Buffer.alloc(0);
         const respU8 = new Uint8Array(respBuf.buffer, respBuf.byteOffset, respBuf.byteLength);
         return {
@@ -99,34 +149,44 @@ function createIsomorphicHttpClient(useNativePlugin: boolean) {
 }
 
 export async function testGitConnection(config: GitSyncConfig): Promise<{ ok: boolean; message: string }> {
-  if (!config.repoUrl.trim()) {
+  const repoUrl = normalizeGitRepoUrl(config.repoUrl);
+  if (!repoUrl) {
     return { ok: false, message: 'Repository URL is empty' };
   }
+  const token = config.token.trim();
+  const username = config.username.trim();
   const platform = detectPlatform();
 
   if (platform === 'linux') {
-    const res = await fetch(`${getDesktopApiBase()}/api/git/test`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        repoUrl: config.repoUrl.trim(),
-        branch: config.branch.trim() || 'main',
-        username: config.username.trim(),
-        token: config.token.trim(),
-      }),
-    });
-    const data = await res.json();
-    return { ok: Boolean(data.ok), message: data.message || (data.ok ? 'Connected' : 'Failed') };
+    try {
+      const res = await fetch(`${getDesktopApiBase()}/api/git/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          repoUrl,
+          branch: config.branch.trim() || 'main',
+          username,
+          token,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        return { ok: false, message: friendlyGitError(data.message || 'Failed') };
+      }
+      return { ok: true, message: data.message || 'Connected' };
+    } catch (err) {
+      return { ok: false, message: friendlyGitError(err) };
+    }
   }
 
   try {
     const http = createIsomorphicHttpClient(platform === 'android');
     const info = await git.getRemoteInfo({
       http,
-      url: config.repoUrl.trim(),
+      url: repoUrl,
       onAuth: () => ({
-        username: config.username.trim() || 'git',
-        password: config.token.trim(),
+        username: username || (token ? 'x-access-token' : 'git'),
+        password: token,
       }),
     });
     const branches = Object.keys(info.refs?.heads || {});
@@ -135,7 +195,7 @@ export async function testGitConnection(config: GitSyncConfig): Promise<{ ok: bo
       message: branches.length > 0 ? `Connected. Branches: ${branches.join(', ')}` : 'Connected (empty repository)',
     };
   } catch (err) {
-    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    return { ok: false, message: friendlyGitError(err) };
   }
 }
 
@@ -144,9 +204,15 @@ export async function syncWithGit(
   config: GitSyncConfig,
   deviceId: string
 ): Promise<GitSyncResult> {
-  if (!config.repoUrl.trim()) {
+  const repoUrl = normalizeGitRepoUrl(config.repoUrl);
+  if (!repoUrl) {
     throw new Error('Git repository URL is required');
   }
+  const token = config.token.trim();
+  if (!token) {
+    throw new Error('Git Personal Access Token is required');
+  }
+  const username = config.username.trim();
   const branch = config.branch.trim() || 'main';
   const filePath = config.filePath.trim() || 'akchadas-ledger.json';
   const platform = detectPlatform();
@@ -156,16 +222,16 @@ export async function syncWithGit(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        repoUrl: config.repoUrl.trim(),
+        repoUrl,
         branch,
-        username: config.username.trim(),
-        token: config.token.trim(),
+        username,
+        token,
         filePath,
       }),
     });
     const pullData = await pullRes.json();
     if (!pullRes.ok || !pullData.ok) {
-      throw new Error(pullData.message || 'Git pull failed');
+      throw new Error(friendlyGitError(pullData.message || 'Git pull failed'));
     }
 
     let mergedDoc = localDoc;
@@ -185,10 +251,10 @@ export async function syncWithGit(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        repoUrl: config.repoUrl.trim(),
+        repoUrl,
         branch,
-        username: config.username.trim(),
-        token: config.token.trim(),
+        username,
+        token,
         authorName: config.authorName.trim() || 'akchadas',
         authorEmail: config.authorEmail.trim() || 'akchadas@local',
         filePath,
@@ -198,7 +264,7 @@ export async function syncWithGit(
     });
     const pushData = await pushRes.json();
     if (!pushRes.ok || !pushData.ok) {
-      throw new Error(pushData.message || 'Git push failed');
+      throw new Error(friendlyGitError(pushData.message || 'Git push failed'));
     }
 
     return {
@@ -215,8 +281,8 @@ export async function syncWithGit(
   const dir = '/repo';
   const http = createIsomorphicHttpClient(platform === 'android');
   const onAuth = () => ({
-    username: config.username.trim() || 'git',
-    password: config.token.trim(),
+    username: username || 'x-access-token',
+    password: token,
   });
 
   const cleanDir = async (path: string) => {
@@ -249,24 +315,41 @@ export async function syncWithGit(
       fs,
       http,
       dir,
-      url: config.repoUrl.trim(),
+      url: repoUrl,
       ref: branch,
       singleBranch: true,
       depth: 1,
       onAuth,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      msg.toLowerCase().includes('empty') ||
-      msg.toLowerCase().includes('not found') ||
-      msg.toLowerCase().includes('could not find')
-    ) {
+    const errObj = err as { code?: string; message?: string; data?: { statusCode?: number } };
+    const msg = errObj?.message || String(err);
+    const low = msg.toLowerCase();
+    const statusCode = errObj?.data?.statusCode;
+    const isAuthOrHttpFailure =
+      statusCode === 401 ||
+      statusCode === 403 ||
+      statusCode === 404 ||
+      low.includes('401') ||
+      low.includes('403') ||
+      low.includes('404') ||
+      low.includes('http error') ||
+      low.includes('timeout') ||
+      low.includes('timed out') ||
+      low.includes('authentication') ||
+      low.includes('repository not found');
+    const isEmptyOrMissingBranch =
+      !isAuthOrHttpFailure &&
+      (errObj?.code === 'NotFoundError' ||
+        low.includes('empty') ||
+        low.includes('could not find'));
+
+    if (isEmptyOrMissingBranch) {
       remoteHadCommits = false;
       await git.init({ fs, dir, defaultBranch: branch });
-      await git.addRemote({ fs, dir, remote: 'origin', url: config.repoUrl.trim() });
+      await git.addRemote({ fs, dir, remote: 'origin', url: repoUrl });
     } else {
-      throw err;
+      throw new Error(friendlyGitError(err));
     }
   }
 
@@ -303,14 +386,18 @@ export async function syncWithGit(
     message: `akchadas sync (${deviceId}) @ ${new Date().toISOString()}`,
   });
 
-  await git.push({
-    fs,
-    http,
-    dir,
-    remote: 'origin',
-    ref: branch,
-    onAuth,
-  });
+  try {
+    await git.push({
+      fs,
+      http,
+      dir,
+      remote: 'origin',
+      ref: branch,
+      onAuth,
+    });
+  } catch (err) {
+    throw new Error(friendlyGitError(err));
+  }
 
   return {
     document: mergedDoc,

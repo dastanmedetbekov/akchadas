@@ -162,7 +162,7 @@ interface BudgetContextValue {
   updateSyncSettings: (updater: (prev: LocalSyncSettings) => LocalSyncSettings) => void;
   addSyncLog: (channel: SyncLogEntry['channel'], status: SyncLogEntry['status'], message: string) => void;
   clearSyncLogs: () => void;
-  runGitSync: (opts?: { silent?: boolean }) => Promise<boolean>;
+  runGitSync: (opts?: { silent?: boolean; cfgOverride?: LocalSyncSettings['git'] }) => Promise<boolean>;
   runWifiPeerSync: (overrideUrl?: string, overrideToken?: string) => Promise<boolean>;
   toggleWifiServer: () => Promise<void>;
   mergeIncomingDocument: (remote: BudgetDocument, sourceLabel: string) => { added: number; updated: number };
@@ -1080,10 +1080,40 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const runGitSync = useCallback(
-    async (opts?: { silent?: boolean }): Promise<boolean> => {
-      if (isSyncingRef.current) return false;
-      const cfg = syncRef.current.git;
-      if (!cfg.repoUrl?.trim() || !cfg.token?.trim()) return false;
+    async (opts?: { silent?: boolean; cfgOverride?: LocalSyncSettings['git'] }): Promise<boolean> => {
+      const curLang = docRef.current.preferences.language;
+      if (isSyncingRef.current) {
+        if (!opts?.silent) {
+          showToast(
+            curLang === 'ru' ? 'Синхронизация уже выполняется...' : 'Sync already in progress...',
+            'info'
+          );
+        }
+        return false;
+      }
+      const cfg = opts?.cfgOverride ?? syncRef.current.git;
+      if (!cfg.repoUrl?.trim()) {
+        if (!opts?.silent) {
+          const msg =
+            curLang === 'ru'
+              ? 'Укажите URL Git-репозитория (например, https://github.com/user/repo.git)'
+              : 'Enter Git repository URL (e.g. https://github.com/user/repo.git)';
+          addSyncLog('git', 'error', msg);
+          showToast(msg, 'error');
+        }
+        return false;
+      }
+      if (!cfg.token?.trim()) {
+        if (!opts?.silent) {
+          const msg =
+            curLang === 'ru'
+              ? 'Укажите Git токен (Personal Access Token)'
+              : 'Enter Git Personal Access Token';
+          addSyncLog('git', 'error', msg);
+          showToast(msg, 'error');
+        }
+        return false;
+      }
 
       isSyncingRef.current = true;
       lastAutoPullAtRef.current = Date.now();
@@ -1139,14 +1169,18 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     runGitSync({ silent: true });
   }, [hydrated, gitAutoEnabled, gitCredsKey, runGitSync]);
 
-  // 2. Auto-sync when Git credentials are added or updated (e.g. typed or imported via QR)
+  // 2. Auto-sync when Git credentials are added or updated (e.g. saved or imported via QR)
   useEffect(() => {
     if (!hydrated || !gitAutoEnabled) return;
+    if (!lastGitCredsKeyRef.current) {
+      lastGitCredsKeyRef.current = gitCredsKey;
+      return;
+    }
     if (lastGitCredsKeyRef.current === gitCredsKey) return;
     lastGitCredsKeyRef.current = gitCredsKey;
     const timer = setTimeout(() => {
       runGitSync({ silent: true });
-    }, 1800);
+    }, 2500);
     return () => clearTimeout(timer);
   }, [hydrated, gitAutoEnabled, gitCredsKey, runGitSync]);
 
