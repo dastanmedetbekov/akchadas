@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   Calendar,
@@ -55,6 +55,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitPerson, setSplitPerson] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
+  const wasOpenRef = useRef(false);
+  const lastEditIdRef = useRef<string | undefined>(undefined);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === (type === 'income' ? 'income' : 'expense')),
@@ -62,7 +64,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      lastEditIdRef.current = undefined;
+      return;
+    }
+    const curEditId = editing?.id;
+    if (wasOpenRef.current && lastEditIdRef.current === curEditId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    lastEditIdRef.current = curEditId;
+
     setActiveField('from');
     setShowDateInput(false);
     setTransferFee('');

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarClock, Check, Edit3, HandCoins, Plus, Target, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Calculator, CalendarClock, Check, Edit3, HandCoins, Plus, Target, Trash2 } from 'lucide-react';
 import { GOAL_ICON_KEYS, IconBadge } from '../components/IconBadge';
 import { SelectPicker } from '../components/SelectPicker';
 import { AmountKeypad, evaluateAmountExpression } from '../components/AmountKeypad';
@@ -131,8 +131,18 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
   const [debtPayExpr, setDebtPayExpr] = useState('');
   const [debtPayAccountId, setDebtPayAccountId] = useState('');
   const [debtNameError, setDebtNameError] = useState(false);
+  const [debtAmtError, setDebtAmtError] = useState(false);
+  const [showDebtKeypad, setShowDebtKeypad] = useState(false);
   const [goalNameError, setGoalNameError] = useState(false);
   const [recNameError, setRecNameError] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+
+  // Uncontrolled input refs so Android Gboard / Russian IME never gets wiped on re-render
+  const dPersonRef = useRef<HTMLInputElement | null>(null);
+  const dNotesRef = useRef<HTMLInputElement | null>(null);
+  const dAmountRef = useRef<HTMLInputElement | null>(null);
+  const gNameRef = useRef<HTMLInputElement | null>(null);
+  const rTitleRef = useRef<HTMLInputElement | null>(null);
 
   const openGoalEditor = (g?: SavingsGoal) => {
     if (g) {
@@ -153,6 +163,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setGIcon('target');
     }
     setGoalNameError(false);
+    setFormKey((k) => k + 1);
     setGoalModal(true);
   };
 
@@ -179,6 +190,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setRDate(todayIso());
     }
     setRecNameError(false);
+    setFormKey((k) => k + 1);
     setRecModal(true);
   };
 
@@ -222,6 +234,9 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
       setDNotes('');
     }
     setDebtNameError(false);
+    setDebtAmtError(false);
+    setShowDebtKeypad(false);
+    setFormKey((k) => k + 1);
     setDebtModal(true);
   };
 
@@ -636,9 +651,12 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             ))}
           </div>
           <input
+            key={`goal-name-${formKey}`}
+            ref={gNameRef}
             type="text"
+            autoComplete="off"
             placeholder={t.goals.goalName}
-            value={gName}
+            defaultValue={gName}
             onChange={(e) => {
               setGName(e.target.value);
               if (goalNameError) setGoalNameError(false);
@@ -676,7 +694,8 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
-              if (!gName.trim()) {
+              const nameVal = (gNameRef.current?.value ?? gName).trim();
+              if (!nameVal) {
                 setGoalNameError(true);
                 showToast(lang === 'ru' ? 'Введите название цели' : 'Enter goal name', 'error');
                 return;
@@ -689,7 +708,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
               const curAmt = parseFloat(gCurrent.replace(',', '.')) || 0;
               upsertGoal({
                 id: editingGoal?.id,
-                name: gName.trim(),
+                name: nameVal,
                 targetAmount: target,
                 currentAmount: curAmt,
                 currency: gCurrency,
@@ -778,9 +797,12 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
           )}
 
           <input
+            key={`rec-title-${formKey}`}
+            ref={rTitleRef}
             type="text"
+            autoComplete="off"
             placeholder={t.goals.recurringTitle}
-            value={rTitle}
+            defaultValue={rTitle}
             onChange={(e) => {
               setRTitle(e.target.value);
               if (recNameError) setRecNameError(false);
@@ -846,7 +868,8 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             lang={lang}
             submitLabel={t.common.save}
             onSubmit={() => {
-              if (!rTitle.trim()) {
+              const titleVal = (rTitleRef.current?.value ?? rTitle).trim();
+              if (!titleVal) {
                 setRecNameError(true);
                 showToast(lang === 'ru' ? 'Введите название подписки' : 'Enter subscription title', 'error');
                 return;
@@ -858,7 +881,7 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
               }
               upsertRecurring({
                 id: editingRec?.id,
-                title: rTitle.trim(),
+                title: titleVal,
                 type: rType,
                 amount: amt,
                 currency: rCurrency,
@@ -941,14 +964,60 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
         })()}
       </Modal>
 
-      {/* ADD / EDIT DEBT MODAL */}
+      {/* ADD / EDIT DEBT MODAL (uncontrolled IME-safe inputs + compact layout) */}
       <Modal
         open={debtModal}
         onClose={() => setDebtModal(false)}
         title={editingDebt ? t.goals.editDebt : t.goals.addDebt}
         compactHeader
       >
-        <div className="space-y-3">
+        <form
+          key={`debt-form-${formKey}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const rawPerson = (dPersonRef.current?.value ?? '').trim();
+            const rawNotes = (dNotesRef.current?.value ?? '').trim();
+            const personVal = rawPerson || rawNotes;
+            if (!personVal) {
+              setDebtNameError(true);
+              showToast(
+                dDir === 'owed'
+                  ? lang === 'ru'
+                    ? 'Введите имя: кто вам должен'
+                    : 'Enter who owes you'
+                  : lang === 'ru'
+                  ? 'Введите имя: кому вы должны'
+                  : 'Enter who you owe',
+                'error'
+              );
+              dPersonRef.current?.focus();
+              return;
+            }
+            const rawAmt = showDebtKeypad ? dTotalExpr : (dAmountRef.current?.value ?? dTotalExpr);
+            const tot = evaluateAmountExpression(rawAmt);
+            if (tot <= 0) {
+              setDebtAmtError(true);
+              showToast(lang === 'ru' ? 'Введите сумму долга' : 'Enter debt amount', 'error');
+              dAmountRef.current?.focus();
+              return;
+            }
+            const paidNum = editingDebt ? Math.min(tot, Math.max(0, parseFloat(dPaid.replace(',', '.')) || 0)) : 0;
+            upsertDebt({
+              id: editingDebt?.id,
+              person: personVal,
+              direction: dDir,
+              totalAmount: tot,
+              paidAmount: paidNum,
+              currency: dCurrency,
+              dueDate: dDue || undefined,
+              notes: rawPerson ? rawNotes || undefined : undefined,
+              settled: paidNum >= tot,
+            });
+            setDebtModal(false);
+            showToast(t.common.save, 'success');
+          }}
+          className="space-y-3"
+        >
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -974,37 +1043,141 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             </button>
           </div>
 
-          <input
-            type="text"
-            placeholder={t.goals.person}
-            value={dPerson}
-            onChange={(e) => {
-              setDPerson(e.target.value);
-              if (debtNameError) setDebtNameError(false);
-            }}
-            className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
-              debtNameError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
-            }`}
-          />
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <SelectPicker
-              label={t.common.currency}
-              value={dCurrency}
-              options={currencyOptions}
-              onChange={setDCurrency}
-              compact
+          <div>
+            <label className="block text-xs font-semibold opacity-75 mb-1">
+              {dDir === 'owed' ? t.goals.personOwedToMe : t.goals.personIOwe}
+            </label>
+            <input
+              ref={dPersonRef}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder={dDir === 'owed' ? t.goals.personOwedToMe : t.goals.personIOwe}
+              defaultValue={dPerson}
+              onInput={() => {
+                if (debtNameError) setDebtNameError(false);
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+                debtNameError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
+              }`}
             />
-            <div>
-              <label className="block text-xs opacity-65 mb-1">{t.goals.deadline}</label>
+          </div>
+
+          <div className="grid grid-cols-12 gap-2 items-end">
+            <div className="col-span-7">
+              <label className="block text-xs font-semibold opacity-75 mb-1">{t.common.amount}</label>
               <input
-                type="date"
-                value={dDue}
-                onChange={(e) => setDDue(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs"
+                ref={dAmountRef}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0"
+                defaultValue={dTotalExpr}
+                onInput={(e) => {
+                  setDTotalExpr(e.currentTarget.value);
+                  if (debtAmtError) setDebtAmtError(false);
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-xl ak-surface-alt border text-base font-extrabold num-tabular focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+                  debtAmtError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-[var(--ak-border)]'
+                }`}
+              />
+            </div>
+            <div className="col-span-5">
+              <SelectPicker
+                label={t.common.currency}
+                value={dCurrency}
+                options={currencyOptions}
+                onChange={setDCurrency}
+                compact
               />
             </div>
           </div>
+
+          {/* Quick amount chips + optional calculator toggle */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[100, 500, 1000, 5000].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => {
+                  const cur = evaluateAmountExpression(dAmountRef.current?.value ?? dTotalExpr);
+                  const next = String(Math.round((cur + val) * 100) / 100);
+                  setDTotalExpr(next);
+                  if (dAmountRef.current) dAmountRef.current.value = next;
+                  if (debtAmtError) setDebtAmtError(false);
+                }}
+                className="px-2.5 py-1.5 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs font-bold num-tabular cursor-pointer hover:border-brand-500/40"
+              >
+                +{val}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowDebtKeypad((v) => !v)}
+              className={`ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                showDebtKeypad ? 'border-brand-500 bg-brand-500/12 text-brand-500' : 'border-[var(--ak-border)] ak-surface-alt opacity-75'
+              }`}
+              title="Calculator"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {showDebtKeypad && (
+            <AmountKeypad
+              expression={dTotalExpr}
+              onChange={(next) => {
+                setDTotalExpr(next);
+                if (dAmountRef.current) dAmountRef.current.value = next;
+                if (debtAmtError) setDebtAmtError(false);
+              }}
+              currency={dCurrency}
+              lang={lang}
+              submitLabel={t.common.save}
+              onSubmit={() => {
+                const rawPerson = (dPersonRef.current?.value ?? '').trim();
+                const rawNotes = (dNotesRef.current?.value ?? '').trim();
+                const personVal = rawPerson || rawNotes;
+                if (!personVal) {
+                  setDebtNameError(true);
+                  showToast(
+                    dDir === 'owed'
+                      ? lang === 'ru'
+                        ? 'Введите имя: кто вам должен'
+                        : 'Enter who owes you'
+                      : lang === 'ru'
+                      ? 'Введите имя: кому вы должны'
+                      : 'Enter who you owe',
+                    'error'
+                  );
+                  return;
+                }
+                const tot = evaluateAmountExpression(dTotalExpr);
+                if (tot <= 0) {
+                  setDebtAmtError(true);
+                  showToast(lang === 'ru' ? 'Введите сумму долга' : 'Enter debt amount', 'error');
+                  return;
+                }
+                const paidNum = editingDebt ? Math.min(tot, Math.max(0, parseFloat(dPaid.replace(',', '.')) || 0)) : 0;
+                upsertDebt({
+                  id: editingDebt?.id,
+                  person: personVal,
+                  direction: dDir,
+                  totalAmount: tot,
+                  paidAmount: paidNum,
+                  currency: dCurrency,
+                  dueDate: dDue || undefined,
+                  notes: rawPerson ? rawNotes || undefined : undefined,
+                  settled: paidNum >= tot,
+                });
+                setDebtModal(false);
+                showToast(t.common.save, 'success');
+              }}
+              tone={dDir === 'owed' ? 'income' : 'expense'}
+              label={t.common.amount}
+            />
+          )}
 
           {editingDebt && (
             <div>
@@ -1019,51 +1192,40 @@ export const GoalsRecurringPage: React.FC<GoalsRecurringPageProps> = ({ mode = '
             </div>
           )}
 
-          <input
-            type="text"
-            placeholder={t.common.notes}
-            value={dNotes}
-            onChange={(e) => setDNotes(e.target.value)}
-            className="w-full px-3.5 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs"
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs opacity-65 mb-1">{t.goals.deadline}</label>
+              <input
+                type="date"
+                value={dDue}
+                onChange={(e) => setDDue(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs opacity-65 mb-1">{t.common.notes}</label>
+              <input
+                ref={dNotesRef}
+                type="text"
+                autoComplete="off"
+                placeholder={t.common.notes}
+                defaultValue={dNotes}
+                className="w-full px-3 py-2 rounded-xl ak-surface-alt border border-[var(--ak-border)] text-xs"
+              />
+            </div>
+          </div>
 
-          <AmountKeypad
-            expression={dTotalExpr}
-            onChange={setDTotalExpr}
-            currency={dCurrency}
-            lang={lang}
-            submitLabel={t.common.save}
-            onSubmit={() => {
-              const personVal = dPerson.trim() || dNotes.trim();
-              if (!personVal) {
-                setDebtNameError(true);
-                showToast(lang === 'ru' ? 'Введите имя (кому / кто должен)' : 'Enter person name', 'error');
-                return;
-              }
-              const tot = evaluateAmountExpression(dTotalExpr);
-              if (tot <= 0) {
-                showToast(lang === 'ru' ? 'Введите сумму долга' : 'Enter debt amount', 'error');
-                return;
-              }
-              const paidNum = editingDebt ? Math.min(tot, Math.max(0, parseFloat(dPaid.replace(',', '.')) || 0)) : 0;
-              upsertDebt({
-                id: editingDebt?.id,
-                person: personVal,
-                direction: dDir,
-                totalAmount: tot,
-                paidAmount: paidNum,
-                currency: dCurrency,
-                dueDate: dDue || undefined,
-                notes: dNotes.trim() || undefined,
-                settled: paidNum >= tot,
-              });
-              setDebtModal(false);
-              showToast(t.common.save, 'success');
-            }}
-            tone={dDir === 'owed' ? 'income' : 'expense'}
-            label={t.common.amount}
-          />
-        </div>
+          {!showDebtKeypad && (
+            <button
+              type="submit"
+              className={`w-full py-3.5 rounded-2xl text-sm font-bold text-white shadow-lg cursor-pointer active:scale-[0.98] transition-transform ${
+                dDir === 'owed' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-rose-500 hover:bg-rose-600'
+              }`}
+            >
+              {t.common.save}
+            </button>
+          )}
+        </form>
       </Modal>
 
       {/* RECORD DEBT PAYMENT MODAL (WITH NUMPAD) */}

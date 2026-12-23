@@ -11,7 +11,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 SRC_ICON = PROJECT_DIR / "public" / "icon.png"
 RES_DIR = PROJECT_DIR / "android" / "app" / "src" / "main" / "res"
 
-BG_HEX = "#090F1A"
+BG_HEX = "#1DB954"
 LEGACY_SIZES = {
     "mipmap-mdpi": 48,
     "mipmap-hdpi": 72,
